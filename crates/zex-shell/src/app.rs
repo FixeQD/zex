@@ -46,6 +46,7 @@ impl Default for ServiceHandles {
 pub enum ServiceEvent {
     Recorder(zex_services::recorder::RecorderEvent),
     Compositor(zex_services::compositor::CompositorEvent),
+    Lock(zex_services::lockscreen::LockEvent),
 }
 
 #[derive(Debug, Clone)]
@@ -312,7 +313,10 @@ impl iced::Program for ZexProgram {
                 }
                 iced::Task::none()
             }
-            Message::ServiceEvent(_) => iced::Task::none(),
+            Message::ServiceEvent(ev) => match ev {
+                ServiceEvent::Lock(_) => iced::Task::done(Message::DoLock),
+                _ => iced::Task::none(),
+            },
             Message::IpcRequest(req) => match req {
                 IpcRequest::Lock => {
                     state.pending_lock = true;
@@ -344,6 +348,7 @@ impl iced::Program for ZexProgram {
                 WindowKind::Bar { monitor, bar_id } => crate::windows::bar::view(*monitor, *bar_id, state),
                 WindowKind::Wallpaper { .. } => crate::windows::wallpaper::view(state),
                 WindowKind::Lockscreen { .. } => crate::windows::lockscreen::view(state),
+                WindowKind::PowerMenu => crate::windows::powermenu::view(state),
                 _ => iced::widget::text(format!("{ws:?}")).into(),
             }
         } else {

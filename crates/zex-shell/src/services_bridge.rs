@@ -7,7 +7,28 @@ pub fn spawn_all_services(_settings: Settings) -> (ServiceHandles, Receiver<Serv
     let (event_tx, event_rx) = flume::unbounded();
     let (recorder_tx, _recorder_rx) = flume::unbounded();
 
-    let _ = event_tx;
+    let lock_tx = event_tx.clone();
+    std::thread::spawn(move || {
+        let rt = match tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+        {
+            Ok(rt) => rt,
+            Err(_) => return,
+        };
+        rt.block_on(async {
+            let Ok(conn) = zbus::Connection::session().await else {
+                return;
+            };
+            let (tx, rx) = flume::unbounded();
+            let Ok(_svc) = zex_services::lockscreen::Lockscreen::connect(conn, tx).await else {
+                return;
+            };
+            while let Ok(ev) = rx.recv_async().await {
+                let _ = lock_tx.send(ServiceEvent::Lock(ev));
+            }
+        });
+    });
 
     let handles = ServiceHandles { recorder_tx };
     (handles, event_rx)
