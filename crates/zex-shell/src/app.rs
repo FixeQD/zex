@@ -67,6 +67,14 @@ pub struct LockscreenState {
     pub busy: bool,
 }
 
+#[derive(Debug, Clone, Default)]
+pub struct LauncherState {
+    pub query: String,
+    pub selected: usize,
+    pub apps: Vec<zex_launcher::apps::AppInfo>,
+    pub filtered: Vec<zex_launcher::apps::AppInfo>,
+}
+
 pub struct State {
     pub config: Settings,
     pub theme: Theme,
@@ -77,6 +85,7 @@ pub struct State {
     pub services: ServiceHandles,
     pub ipc_rx: Option<flume::Receiver<IpcRequest>>,
     pub lockscreen: LockscreenState,
+    pub launcher: LauncherState,
 }
 
 impl State {
@@ -86,6 +95,7 @@ impl State {
         services: ServiceHandles,
         ipc_rx: flume::Receiver<IpcRequest>,
     ) -> Self {
+        let apps = zex_launcher::apps::load_apps(None).unwrap_or_default();
         Self {
             config,
             theme,
@@ -96,6 +106,11 @@ impl State {
             services,
             ipc_rx: Some(ipc_rx),
             lockscreen: LockscreenState::default(),
+            launcher: LauncherState {
+                filtered: apps.clone(),
+                apps,
+                ..Default::default()
+            },
         }
     }
 }
@@ -122,6 +137,11 @@ pub enum Message {
     LockscreenInput(String),
     LockscreenSubmit,
     LockscreenCancel,
+    LauncherInput(String),
+    LauncherMove(i32),
+    LauncherEnter,
+    LauncherEsc,
+    LauncherBack,
     NewLayerShell(NewLayerShellSettings, IcedId),
     NewBaseWindow(IcedXdgWindowSettings, IcedId),
     DoLock,
@@ -329,6 +349,81 @@ impl iced::Program for ZexProgram {
             | Message::MediaPlayPause(_)
             | Message::FocusWindow(_)
             | Message::TrayActivate(_) => iced::Task::none(),
+            Message::LauncherInput(q) => {
+                state.launcher.query = q.clone();
+                let lower = q.to_lowercase();
+                state.launcher.filtered = if lower.is_empty() {
+                    state.launcher.apps.clone()
+                } else {
+                    state
+                        .launcher
+                        .apps
+                        .iter()
+                        .filter(|a| {
+                            a.id.to_lowercase().contains(&lower)
+                                || a.title.to_lowercase().contains(&lower)
+                        })
+                        .cloned()
+                        .collect()
+                };
+                state.launcher.selected = 0;
+                iced::Task::none()
+            }
+            Message::LauncherMove(d) => {
+                let len = state.launcher.filtered.len().max(1);
+                let sel = state.launcher.selected as i32 + d;
+                let sel = sel.rem_euclid(len as i32) as usize;
+                state.launcher.selected = sel;
+                iced::Task::none()
+            }
+            Message::LauncherEnter => {
+                if let Some(app) = state.launcher.filtered.get(state.launcher.selected).cloned() {
+                    let _ = zex_launcher::apps::spawn_entry(
+                        &app,
+                        zex_launcher::apps::DEFAULT_TERMINAL_TEMPLATE,
+                    );
+                    let ids: Vec<IcedId> = state
+                        .windows
+                        .iter()
+                        .filter(|(_, ws)| matches!(ws.kind, WindowKind::Launcher))
+                        .map(|(id, _)| *id)
+                        .collect();
+                    for id in ids {
+                        state.windows.remove(&id);
+                    }
+                }
+                iced::Task::none()
+            }
+            Message::LauncherEsc => {
+                let ids: Vec<IcedId> = state
+                    .windows
+                    .iter()
+                    .filter(|(_, ws)| matches!(ws.kind, WindowKind::Launcher))
+                    .map(|(id, _)| *id)
+                    .collect();
+                for id in ids {
+                    state.windows.remove(&id);
+                }
+                iced::Task::none()
+            }
+            Message::LauncherBack => {
+                if state.launcher.query.is_empty() {
+                    let ids: Vec<IcedId> = state
+                        .windows
+                        .iter()
+                        .filter(|(_, ws)| matches!(ws.kind, WindowKind::Launcher))
+                        .map(|(id, _)| *id)
+                        .collect();
+                    for id in ids {
+                        state.windows.remove(&id);
+                    }
+                } else {
+                    state.launcher.query.clear();
+                    state.launcher.filtered = state.launcher.apps.clone();
+                    state.launcher.selected = 0;
+                }
+                iced::Task::none()
+            }
             Message::ShellEvent(_) => iced::Task::none(),
             Message::NewLayerShell(_, _)
             | Message::NewBaseWindow(_, _)
@@ -349,6 +444,7 @@ impl iced::Program for ZexProgram {
                 WindowKind::Wallpaper { .. } => crate::windows::wallpaper::view(state),
                 WindowKind::Lockscreen { .. } => crate::windows::lockscreen::view(state),
                 WindowKind::PowerMenu => crate::windows::powermenu::view(state),
+                WindowKind::Launcher => crate::windows::launcher::view(state),
                 _ => iced::widget::text(format!("{ws:?}")).into(),
             }
         } else {
@@ -361,8 +457,6 @@ impl iced::Program for ZexProgram {
     }
 
     fn subscription(&self, _state: &State) -> iced::Subscription<Message> {
-        // ShellEvent forwarding will be added once iced_wayland_subscriber exposes shell channel.
-        //! For now keep subscription empty so `cargo check` passes in headless CI.
         iced::Subscription::none()
     }
 
