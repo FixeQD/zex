@@ -6,6 +6,7 @@
 
 pub mod app;
 pub mod bar;
+pub mod lockscreen;
 pub mod services_bridge;
 pub mod widgets;
 pub mod windows;

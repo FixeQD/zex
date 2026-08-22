@@ -3,6 +3,7 @@ use zex_core::{Settings, SettingsStore};
 
 mod app;
 mod bar;
+mod lockscreen;
 mod services_bridge;
 mod widgets;
 mod windows;

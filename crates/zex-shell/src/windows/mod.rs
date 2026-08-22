@@ -171,6 +171,17 @@ pub fn layer_settings_for(kind: &WindowKind, cfg: &Settings) -> NewLayerShellSet
                 namespace: Some(format!("zex-corner-{}", name)),
             }
         }
+        WindowKind::Lockscreen { monitor } => NewLayerShellSettings {
+            anchor: Anchor::all(),
+            layer: Layer::Overlay,
+            exclusive_zone: None,
+            size: None,
+            margin: None,
+            keyboard_interactivity: KeyboardInteractivity::Exclusive,
+            output_option: OutputOption::OutputName(format!("monitor-{}", monitor)),
+            events_transparent: false,
+            namespace: Some(format!("zex-lockscreen-{}", monitor)),
+        },
     }
 }
 

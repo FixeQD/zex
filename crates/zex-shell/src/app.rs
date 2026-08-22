@@ -18,6 +18,7 @@ pub enum WindowKind {
     Wallpaper { monitor: usize },
     Corner { name: String },
     Notification { monitor: usize },
+    Lockscreen { monitor: usize },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -58,6 +59,13 @@ pub enum IpcRequest {
     Quit,
 }
 
+#[derive(Debug, Clone, Default)]
+pub struct LockscreenState {
+    pub password: String,
+    pub error: Option<String>,
+    pub busy: bool,
+}
+
 pub struct State {
     pub config: Settings,
     pub theme: Theme,
@@ -67,6 +75,7 @@ pub struct State {
     pub pending_base_windows: Vec<(BaseWindowKind, IcedId)>,
     pub services: ServiceHandles,
     pub ipc_rx: Option<flume::Receiver<IpcRequest>>,
+    pub lockscreen: LockscreenState,
 }
 
 impl State {
@@ -85,6 +94,7 @@ impl State {
             pending_base_windows: Vec::new(),
             services,
             ipc_rx: Some(ipc_rx),
+            lockscreen: LockscreenState::default(),
         }
     }
 }
@@ -108,6 +118,9 @@ pub enum Message {
     MediaPlayPause(String),
     FocusWindow(String),
     TrayActivate(String),
+    LockscreenInput(String),
+    LockscreenSubmit,
+    LockscreenCancel,
     NewLayerShell(NewLayerShellSettings, IcedId),
     NewBaseWindow(IcedXdgWindowSettings, IcedId),
     DoLock,
@@ -144,7 +157,6 @@ impl TryInto<ExwlShellCustomActionWithId> for Message {
     }
 }
 
-// Helper to map a newly materialized shell to a WindowKind
 pub fn shell_info_to_message(info: iced_exwlshell::NewShellInfo) -> Option<Message> {
     use iced_exwlshell::reexport::WlShellType;
     match info.shell {
@@ -154,7 +166,10 @@ pub fn shell_info_to_message(info: iced_exwlshell::NewShellInfo) -> Option<Messa
             },
             info.id,
         )),
-        WlShellType::SessionLock => Some(Message::LockCreated(info.id)),
+        WlShellType::SessionLock => Some(Message::WindowCreated(
+            WindowKind::Lockscreen { monitor: 0 },
+            info.id,
+        )),
         WlShellType::XdgTopLevel => Some(Message::BaseWindowCreated(
             BaseWindowKind::Settings,
             info.id,
@@ -240,20 +255,60 @@ impl iced::Program for ZexProgram {
             }
             Message::LockRequested => {
                 state.pending_lock = true;
+                iced::Task::done(Message::DoLock)
+            }
+            Message::LockscreenInput(s) => {
+                state.lockscreen.password = s;
+                iced::Task::none()
+            }
+            Message::LockscreenSubmit => {
+                if state.lockscreen.busy {
+                    return iced::Task::none();
+                }
+                let pwd = state.lockscreen.password.clone();
+                state.lockscreen.busy = true;
+                state.lockscreen.error = None;
+                let user = crate::lockscreen::auth::current_user();
+                return iced::Task::perform(
+                    async move {
+                        crate::lockscreen::auth::authenticate(&user, zeroize::Zeroizing::new(pwd))
+                    },
+                    Message::AuthResult,
+                );
+            }
+            Message::LockscreenCancel => {
+                state.lockscreen.password.clear();
+                state.lockscreen.error = None;
+                state.lockscreen.busy = false;
+                let ids: Vec<IcedId> = state
+                    .windows
+                    .iter()
+                    .filter(|(_, ws)| matches!(ws.kind, WindowKind::Lockscreen { .. }))
+                    .map(|(id, _)| *id)
+                    .collect();
+                for id in ids {
+                    state.windows.remove(&id);
+                }
                 iced::Task::none()
             }
             Message::AuthResult(success) => {
-                if !success {
-                    tracing::warn!("auth failed");
-                }
-                // find and remove lockscreen window
-                if let Some(id) = state
-                    .windows
-                    .iter()
-                    .find(|(_, ws)| matches!(&ws.kind, WindowKind::Corner { name } if name == "lockscreen"))
-                    .map(|(id, _)| *id)
-                {
-                    state.windows.remove(&id);
+                state.lockscreen.busy = false;
+                if success {
+                    state.lockscreen.password.clear();
+                    state.lockscreen.error = None;
+                    let ids: Vec<IcedId> = state
+                        .windows
+                        .iter()
+                        .filter(|(_, ws)| matches!(ws.kind, WindowKind::Lockscreen { .. }))
+                        .map(|(id, _)| *id)
+                        .collect();
+                    for id in ids {
+                        state.windows.remove(&id);
+                    }
+                    return iced::Task::done(Message::DoUnlock);
+                } else {
+                    state.lockscreen.error = Some("Authentication failed".into());
+                    state.lockscreen.password.clear();
                 }
                 iced::Task::none()
             }
@@ -261,7 +316,7 @@ impl iced::Program for ZexProgram {
             Message::IpcRequest(req) => match req {
                 IpcRequest::Lock => {
                     state.pending_lock = true;
-                    iced::Task::none()
+                    iced::Task::done(Message::DoLock)
                 }
                 IpcRequest::Quit => std::process::exit(0),
                 _ => iced::Task::none(),
@@ -288,6 +343,7 @@ impl iced::Program for ZexProgram {
             match &ws.kind {
                 WindowKind::Bar { monitor, bar_id } => crate::windows::bar::view(*monitor, *bar_id, state),
                 WindowKind::Wallpaper { .. } => crate::windows::wallpaper::view(state),
+                WindowKind::Lockscreen { .. } => crate::windows::lockscreen::view(state),
                 _ => iced::widget::text(format!("{ws:?}")).into(),
             }
         } else {
