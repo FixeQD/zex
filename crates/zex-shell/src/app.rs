@@ -67,12 +67,34 @@ pub struct LockscreenState {
     pub busy: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LauncherMode {
+    Combined,
+    Emojis,
+    Clipboard,
+    Theme,
+    Calculator,
+    Windows,
+    Actions,
+    Ai,
+}
+
+impl Default for LauncherMode {
+    fn default() -> Self {
+        Self::Combined
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct LauncherState {
     pub query: String,
     pub selected: usize,
+    pub mode: LauncherMode,
+    pub submenu: Vec<String>,
     pub apps: Vec<zex_launcher::apps::AppInfo>,
     pub filtered: Vec<zex_launcher::apps::AppInfo>,
+    pub calc_result: Option<String>,
+    pub clipboard: Vec<String>,
 }
 
 pub struct State {
@@ -109,6 +131,7 @@ impl State {
             launcher: LauncherState {
                 filtered: apps.clone(),
                 apps,
+                clipboard: vec!["hello world".into(), "test".into()],
                 ..Default::default()
             },
         }
@@ -142,6 +165,11 @@ pub enum Message {
     LauncherEnter,
     LauncherEsc,
     LauncherBack,
+    LauncherMode(LauncherMode),
+    LauncherNextMode,
+    LauncherPrevMode,
+    LauncherSubmenuPush(String),
+    LauncherSubmenuPop,
     NewLayerShell(NewLayerShellSettings, IcedId),
     NewBaseWindow(IcedXdgWindowSettings, IcedId),
     DoLock,
@@ -367,6 +395,15 @@ impl iced::Program for ZexProgram {
                         .collect()
                 };
                 state.launcher.selected = 0;
+                if state.launcher.mode == LauncherMode::Calculator {
+                    let mut ctx = fend_core::Context::new();
+                    match fend_core::evaluate(&q, &mut ctx) {
+                        Ok(r) => {
+                            state.launcher.calc_result = Some(r.get_main_result().to_string())
+                        }
+                        Err(_) => state.launcher.calc_result = None,
+                    }
+                }
                 iced::Task::none()
             }
             Message::LauncherMove(d) => {
@@ -407,7 +444,9 @@ impl iced::Program for ZexProgram {
                 iced::Task::none()
             }
             Message::LauncherBack => {
-                if state.launcher.query.is_empty() {
+                if !state.launcher.submenu.is_empty() {
+                    state.launcher.submenu.pop();
+                } else if state.launcher.query.is_empty() {
                     let ids: Vec<IcedId> = state
                         .windows
                         .iter()
@@ -422,6 +461,57 @@ impl iced::Program for ZexProgram {
                     state.launcher.filtered = state.launcher.apps.clone();
                     state.launcher.selected = 0;
                 }
+                iced::Task::none()
+            }
+            Message::LauncherMode(m) => {
+                state.launcher.mode = m;
+                state.launcher.selected = 0;
+                iced::Task::none()
+            }
+            Message::LauncherNextMode => {
+                let modes = [
+                    LauncherMode::Combined,
+                    LauncherMode::Emojis,
+                    LauncherMode::Clipboard,
+                    LauncherMode::Theme,
+                    LauncherMode::Calculator,
+                    LauncherMode::Windows,
+                    LauncherMode::Actions,
+                    LauncherMode::Ai,
+                ];
+                let idx = modes
+                    .iter()
+                    .position(|x| *x == state.launcher.mode)
+                    .unwrap_or(0);
+                state.launcher.mode = modes[(idx + 1) % modes.len()];
+                state.launcher.selected = 0;
+                iced::Task::none()
+            }
+            Message::LauncherPrevMode => {
+                let modes = [
+                    LauncherMode::Combined,
+                    LauncherMode::Emojis,
+                    LauncherMode::Clipboard,
+                    LauncherMode::Theme,
+                    LauncherMode::Calculator,
+                    LauncherMode::Windows,
+                    LauncherMode::Actions,
+                    LauncherMode::Ai,
+                ];
+                let idx = modes
+                    .iter()
+                    .position(|x| *x == state.launcher.mode)
+                    .unwrap_or(0);
+                state.launcher.mode = modes[(idx + modes.len() - 1) % modes.len()];
+                state.launcher.selected = 0;
+                iced::Task::none()
+            }
+            Message::LauncherSubmenuPush(s) => {
+                state.launcher.submenu.push(s);
+                iced::Task::none()
+            }
+            Message::LauncherSubmenuPop => {
+                state.launcher.submenu.pop();
                 iced::Task::none()
             }
             Message::ShellEvent(_) => iced::Task::none(),

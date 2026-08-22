@@ -26,6 +26,8 @@ chrono.workspace = true
 image.workspace = true
 libc.workspace = true
 zeroize.workspace = true
+fend-core.workspace = true
+emojis.workspace = true
 
 # iced stack
 iced.workspace = true

@@ -29,6 +29,8 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 zeroize = "1"
 libc = "0.2"
 rust-embed = "8"
+fend-core = "1.5"
+emojis = "0.6"
 
 grass = "0.13"
 
