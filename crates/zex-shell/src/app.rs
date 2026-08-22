@@ -535,6 +535,10 @@ impl iced::Program for ZexProgram {
                 WindowKind::Lockscreen { .. } => crate::windows::lockscreen::view(state),
                 WindowKind::PowerMenu => crate::windows::powermenu::view(state),
                 WindowKind::Launcher => crate::windows::launcher::view(state),
+                WindowKind::QuickCenter => crate::windows::quickcenter::view(state),
+                WindowKind::Osd { .. } => crate::windows::osd::view(state),
+                WindowKind::Notification { .. } => crate::windows::notifications::view(state),
+                WindowKind::Corner { .. } => crate::windows::corners::view(state),
                 _ => iced::widget::text(format!("{ws:?}")).into(),
             }
         } else {
