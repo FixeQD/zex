@@ -6,6 +6,7 @@ use iced_exwlshell::actions::{
     ExwlShellCustomAction, ExwlShellCustomActionWithId, IcedXdgWindowSettings,
 };
 use iced_exwlshell::reexport::{Anchor, NewLayerShellSettings};
+use iced_exwlshell::{FromShellInfo, NewShellInfo};
 use zex_core::Settings;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -268,7 +269,13 @@ impl TryInto<ExwlShellCustomActionWithId> for Message {
     }
 }
 
-pub fn shell_info_to_message(info: iced_exwlshell::NewShellInfo) -> Option<Message> {
+impl FromShellInfo for Message {
+    fn get(shell: NewShellInfo) -> Self {
+        shell_info_to_message(shell).unwrap_or(Message::ShellEvent(()))
+    }
+}
+
+pub fn shell_info_to_message(info: NewShellInfo) -> Option<Message> {
     use iced_exwlshell::reexport::WlShellType;
     match info.shell {
         WlShellType::LayerShell => Some(Message::WindowCreated(

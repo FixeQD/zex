@@ -44,10 +44,12 @@
       vulkan-loader
     ];
 
+    vulkanRpath = pkgs.lib.makeLibraryPath [ pkgs.vulkan-loader pkgs.wayland ];
+
 
   in {
     packages.default = pkgs.rustPlatform.buildRustPackage {
-      pname = "zex";
+      pname = "zex-shell";
       inherit version;
 
       src = self;
@@ -59,15 +61,15 @@
       inherit nativeBuildInputs buildInputs;
 
       meta = with pkgs.lib; {
-        mainProgram = "zex";
-        description = "Native Rust wayland shell for Niri and Hyprland";
+        mainProgram = "zex-shell";
+        description = "Native Rust wayland shell for Niri and Hyprland (iced/wgpu)";
         license = licenses.gpl3Plus;
         platforms = platforms.linux;
       };
 
       postFixup = ''
         for f in $out/bin/*; do
-          patchelf --add-rpath ${pkgs.wayland}/lib "$f"
+          patchelf --add-rpath ${vulkanRpath} "$f"
         done
       '';
     };
@@ -93,7 +95,7 @@
 
       postFixup = ''
         for f in $out/bin/*; do
-          patchelf --add-rpath ${pkgs.wayland}/lib "$f"
+          patchelf --add-rpath ${vulkanRpath} "$f"
         done
       '';
     };
@@ -119,7 +121,7 @@
 
       postFixup = ''
         for f in $out/bin/*; do
-          patchelf --add-rpath ${pkgs.wayland}/lib "$f"
+          patchelf --add-rpath ${vulkanRpath} "$f"
         done
       '';
     };
