@@ -3,6 +3,7 @@ use zex_core::{Settings, SettingsStore};
 
 mod app;
 mod bar;
+mod font;
 mod lockscreen;
 mod services_bridge;
 mod widgets;
@@ -18,6 +19,14 @@ fn main() -> Result<()> {
         .unwrap_or_default();
 
     let theme = zex_core::theme::theme_from_settings(&settings);
+
+    let _fonts: Vec<std::borrow::Cow<'static, [u8]>> = font::load().into_iter().collect();
+    let _graphics = iced_graphics::Settings {
+        default_font: font::font(),
+        default_text_size: iced::Pixels(14.0),
+        antialiasing: Some(iced_graphics::Antialiasing::MSAAx4),
+        ..Default::default()
+    };
 
     let (service_handles, _event_rx) = services_bridge::spawn_all_services(settings.clone());
     let (_tx, rx) = flume::unbounded();
