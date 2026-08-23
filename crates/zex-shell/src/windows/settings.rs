@@ -7,6 +7,8 @@ pub fn view<'a>(state: &'a State) -> iced::Element<'a, Message, iced::Theme, ice
         ("Appearance", crate::app::Tab::Appearance),
         ("Interface", crate::app::Tab::Interface),
         ("Services", crate::app::Tab::Services),
+        ("Network", crate::app::Tab::Network),
+        ("Bluetooth", crate::app::Tab::Bluetooth),
         ("About", crate::app::Tab::About),
     ];
     let mut tabs_row = row![].spacing(4);
@@ -22,6 +24,8 @@ pub fn view<'a>(state: &'a State) -> iced::Element<'a, Message, iced::Theme, ice
         crate::app::Tab::Appearance => column![text("Appearance").size(16)].spacing(8).padding(12).into(),
         crate::app::Tab::Interface => column![text("Interface").size(16)].spacing(8).padding(12).into(),
         crate::app::Tab::Services => column![text("Services").size(16)].spacing(8).padding(12).into(),
+        crate::app::Tab::Network => column![text("Network").size(16), text("Wi-Fi via zbus NetworkManager").size(12), button(text("Scan").size(12)).on_press(Message::SettingsTab(crate::app::Tab::Network)).padding(6)].spacing(8).padding(12).into(),
+        crate::app::Tab::Bluetooth => column![text("Bluetooth").size(16), text("BlueZ via zbus").size(12), button(text("Scan").size(12)).on_press(Message::SettingsTab(crate::app::Tab::Bluetooth)).padding(6)].spacing(8).padding(12).into(),
         crate::app::Tab::About => column![text("Zex Shell").size(18), text(env!("CARGO_PKG_VERSION")).size(12)].spacing(8).padding(12).into(),
     };
     let col = column![tabs_row, scrollable(content).height(400)].spacing(12).padding(12).width(700);

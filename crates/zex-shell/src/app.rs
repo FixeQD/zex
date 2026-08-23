@@ -105,6 +105,8 @@ pub enum Tab {
     Appearance,
     Interface,
     Services,
+    Network,
+    Bluetooth,
     About,
 }
 
