@@ -19,6 +19,7 @@ pub enum WindowKind {
     Corner { name: String },
     Notification { monitor: usize },
     Lockscreen { monitor: usize },
+    Settings,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -97,6 +98,21 @@ pub struct LauncherState {
     pub clipboard: Vec<String>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Tab {
+    #[default]
+    Quick,
+    Appearance,
+    Interface,
+    Services,
+    About,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct SettingsState {
+    pub active_tab: Tab,
+}
+
 pub struct State {
     pub config: Settings,
     pub theme: Theme,
@@ -108,6 +124,7 @@ pub struct State {
     pub ipc_rx: Option<flume::Receiver<IpcRequest>>,
     pub lockscreen: LockscreenState,
     pub launcher: LauncherState,
+    pub settings: SettingsState,
 }
 
 impl State {
@@ -134,6 +151,7 @@ impl State {
                 clipboard: vec!["hello world".into(), "test".into()],
                 ..Default::default()
             },
+            settings: SettingsState::default(),
         }
     }
 }
@@ -148,6 +166,8 @@ pub enum Message {
     CloseWindow(IcedId),
     OpenLayerShell(WindowKind),
     OpenBaseWindow(BaseWindowKind),
+    OpenSettings,
+    CloseSettings,
     LockRequested,
     AuthResult(bool),
     ServiceEvent(ServiceEvent),
@@ -170,6 +190,35 @@ pub enum Message {
     LauncherPrevMode,
     LauncherSubmenuPush(String),
     LauncherSubmenuPop,
+    SettingsTab(Tab),
+    SettingsWallpaper(String),
+    SettingsScheme(String),
+    SettingsDarkMode(bool),
+    SettingsFont(String),
+    SettingsBar1Side(String),
+    SettingsBar1Density(i8),
+    SettingsBar1Float(bool),
+    SettingsBar1Sep(bool),
+    SettingsBar1Centered(bool),
+    SettingsBar2Enable(bool),
+    SettingsBar2Side(String),
+    SettingsBar2Density(i8),
+    SettingsWorkspacesStyle(String),
+    SettingsFixedWs(bool),
+    SettingsFixedWsAmount(i32),
+    SettingsMilitaryTime(bool),
+    SettingsShowDate(bool),
+    SettingsSwapDayMonth(bool),
+    SettingsShellCorners(bool),
+    SettingsScreenCorners(String),
+    SettingsNotificationsDnd(bool),
+    SettingsNotificationsTimeout(i32),
+    SettingsNotificationsMaxPop(u32),
+    SettingsRecorderAudio(bool),
+    SettingsOsdAnchor(String),
+    SettingsOsdVertical(bool),
+    SettingsLockscreenBlur(bool),
+    SettingsLockscreenClock(bool),
     NewLayerShell(NewLayerShellSettings, IcedId),
     NewBaseWindow(IcedXdgWindowSettings, IcedId),
     DoLock,
@@ -219,8 +268,8 @@ pub fn shell_info_to_message(info: iced_exwlshell::NewShellInfo) -> Option<Messa
             WindowKind::Lockscreen { monitor: 0 },
             info.id,
         )),
-        WlShellType::XdgTopLevel => Some(Message::BaseWindowCreated(
-            BaseWindowKind::Settings,
+        WlShellType::XdgTopLevel => Some(Message::WindowCreated(
+            WindowKind::Settings,
             info.id,
         )),
         WlShellType::PopUp => Some(Message::WindowCreated(
@@ -299,7 +348,24 @@ impl iced::Program for ZexProgram {
             }
             Message::OpenBaseWindow(kind) => {
                 let id = IcedId::unique();
-                state.pending_base_windows.push((kind, id));
+                let settings = crate::windows::base_settings_for(&kind);
+                return iced::Task::done(Message::NewBaseWindow(settings, id));
+            }
+            Message::OpenSettings => {
+                let id = IcedId::unique();
+                let settings = crate::windows::base_settings_for(&BaseWindowKind::Settings);
+                return iced::Task::done(Message::NewBaseWindow(settings, id));
+            }
+            Message::CloseSettings => {
+                let ids: Vec<IcedId> = state
+                    .windows
+                    .iter()
+                    .filter(|(_, ws)| matches!(ws.kind, WindowKind::Settings))
+                    .map(|(id, _)| *id)
+                    .collect();
+                for id in ids {
+                    state.windows.remove(&id);
+                }
                 iced::Task::none()
             }
             Message::LockRequested => {
@@ -514,12 +580,39 @@ impl iced::Program for ZexProgram {
                 state.launcher.submenu.pop();
                 iced::Task::none()
             }
+            Message::SettingsTab(tab) => {
+                state.settings.active_tab = tab;
+                iced::Task::none()
+            }
+            Message::OpenSettings => {
+                let id = IcedId::unique();
+                state.windows.insert(
+                    id,
+                    WindowState {
+                        kind: WindowKind::Settings,
+                    },
+                );
+                iced::Task::none()
+            }
+            Message::CloseSettings => {
+                let ids: Vec<IcedId> = state
+                    .windows
+                    .iter()
+                    .filter(|(_, ws)| matches!(ws.kind, WindowKind::Settings))
+                    .map(|(id, _)| *id)
+                    .collect();
+                for id in ids {
+                    state.windows.remove(&id);
+                }
+                iced::Task::none()
+            }
             Message::ShellEvent(_) => iced::Task::none(),
             Message::NewLayerShell(_, _)
             | Message::NewBaseWindow(_, _)
             | Message::DoLock
             | Message::DoUnlock
             | Message::RemoveWindow(_) => iced::Task::none(),
+            _ => iced::Task::none(),
         }
     }
 
@@ -539,6 +632,7 @@ impl iced::Program for ZexProgram {
                 WindowKind::Osd { .. } => crate::windows::osd::view(state),
                 WindowKind::Notification { .. } => crate::windows::notifications::view(state),
                 WindowKind::Corner { .. } => crate::windows::corners::view(state),
+                WindowKind::Settings => crate::windows::settings::view(state),
                 _ => iced::widget::text(format!("{ws:?}")).into(),
             }
         } else {

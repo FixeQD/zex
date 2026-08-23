@@ -24,6 +24,7 @@ pub struct Settings {
 #[serde(default, deny_unknown_fields)]
 pub struct Appearance {
     pub wallcolors: WallpaperColors,
+    pub font: String,
 }
 
 /// Wallpaper and material-colours options

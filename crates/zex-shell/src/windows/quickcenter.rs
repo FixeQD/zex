@@ -5,7 +5,7 @@ use crate::app::{BaseWindowKind, Message, State};
 pub fn view<'a>(state: &'a State) -> iced::Element<'a, Message, iced::Theme, iced_wgpu::Renderer> {
     let header = row![
         text("Quick Settings").size(16),
-        button(text("Settings").size(10)).on_press(Message::OpenBaseWindow(BaseWindowKind::Settings)),
+        button(text("Settings").size(10)).on_press(Message::OpenSettings),
         button(text("Power").size(10)).on_press(Message::OpenLayerShell(crate::app::WindowKind::PowerMenu)),
     ]
     .spacing(8)

@@ -182,6 +182,17 @@ pub fn layer_settings_for(kind: &WindowKind, cfg: &Settings) -> NewLayerShellSet
             events_transparent: false,
             namespace: Some(format!("zex-lockscreen-{}", monitor)),
         },
+        WindowKind::Settings => NewLayerShellSettings {
+            anchor: Anchor::all(),
+            layer: Layer::Overlay,
+            exclusive_zone: None,
+            size: Some((700, 550)),
+            margin: None,
+            keyboard_interactivity: KeyboardInteractivity::Exclusive,
+            output_option: OutputOption::LastOutput,
+            events_transparent: false,
+            namespace: Some("zex-settings".into()),
+        },
     }
 }
 
