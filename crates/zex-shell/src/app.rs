@@ -127,6 +127,9 @@ pub struct State {
     pub lockscreen: LockscreenState,
     pub launcher: LauncherState,
     pub settings: SettingsState,
+    pub network_nm: Option<zex_services::networkmanager::NetworkSnapshot>,
+    pub network_iwd: Option<zex_services::iwd::Snapshot>,
+    pub bluetooth: Option<zex_services::bluetooth::BluetoothSnapshot>,
 }
 
 impl State {
@@ -154,6 +157,9 @@ impl State {
                 ..Default::default()
             },
             settings: SettingsState::default(),
+            network_nm: None,
+            network_iwd: None,
+            bluetooth: None,
         }
     }
 }
@@ -221,6 +227,11 @@ pub enum Message {
     SettingsOsdVertical(bool),
     SettingsLockscreenBlur(bool),
     SettingsLockscreenClock(bool),
+    NetworkScan,
+    NetworkNmSnapshot(Result<zex_services::networkmanager::NetworkSnapshot, String>),
+    NetworkIwdSnapshot(Result<zex_services::iwd::Snapshot, String>),
+    BluetoothScan,
+    BluetoothSnapshot(Result<zex_services::bluetooth::BluetoothSnapshot, String>),
     NewLayerShell(NewLayerShellSettings, IcedId),
     NewBaseWindow(IcedXdgWindowSettings, IcedId),
     DoLock,
@@ -605,6 +616,66 @@ impl iced::Program for ZexProgram {
                     .collect();
                 for id in ids {
                     state.windows.remove(&id);
+                }
+                iced::Task::none()
+            }
+            Message::NetworkScan => {
+                return iced::Task::batch(vec![
+                    iced::Task::perform(
+                        async {
+                            let conn = zex_services::networkmanager::session()
+                                .await
+                                .map_err(|e| e.to_string())?;
+                            zex_services::networkmanager::snapshot(&conn)
+                                .await
+                                .map_err(|e| e.to_string())
+                        },
+                        Message::NetworkNmSnapshot,
+                    ),
+                    iced::Task::perform(
+                        async {
+                            let conn = zex_services::iwd::session()
+                                .await
+                                .map_err(|e| e.to_string())?;
+                            zex_services::iwd::snapshot(&conn)
+                                .await
+                                .map_err(|e| e.to_string())
+                        },
+                        Message::NetworkIwdSnapshot,
+                    ),
+                ]);
+            }
+            Message::NetworkNmSnapshot(res) => {
+                match res {
+                    Ok(snap) => state.network_nm = Some(snap),
+                    Err(e) => tracing::warn!("nm snapshot failed: {e}"),
+                }
+                iced::Task::none()
+            }
+            Message::NetworkIwdSnapshot(res) => {
+                match res {
+                    Ok(snap) => state.network_iwd = Some(snap),
+                    Err(e) => tracing::warn!("iwd snapshot failed: {e}"),
+                }
+                iced::Task::none()
+            }
+            Message::BluetoothScan => {
+                return iced::Task::perform(
+                    async {
+                        let conn = zex_services::bluetooth::session()
+                            .await
+                            .map_err(|e| e.to_string())?;
+                        zex_services::bluetooth::snapshot(&conn)
+                            .await
+                            .map_err(|e| e.to_string())
+                    },
+                    Message::BluetoothSnapshot,
+                );
+            }
+            Message::BluetoothSnapshot(res) => {
+                match res {
+                    Ok(snap) => state.bluetooth = Some(snap),
+                    Err(e) => tracing::warn!("bluetooth snapshot failed: {e}"),
                 }
                 iced::Task::none()
             }

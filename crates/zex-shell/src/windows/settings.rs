@@ -1,5 +1,5 @@
-use iced::widget::{button, column, container, row, scrollable, text};
 use crate::app::{Message, State};
+use iced::widget::{button, column, container, row, scrollable, text};
 
 pub fn view<'a>(state: &'a State) -> iced::Element<'a, Message, iced::Theme, iced_wgpu::Renderer> {
     let tabs = [
@@ -13,22 +13,138 @@ pub fn view<'a>(state: &'a State) -> iced::Element<'a, Message, iced::Theme, ice
     ];
     let mut tabs_row = row![].spacing(4);
     for (label, tab) in tabs {
-        let mut b = button(text(label).size(12)).on_press(Message::SettingsTab(tab)).padding(8);
+        let mut b = button(text(label).size(12))
+            .on_press(Message::SettingsTab(tab))
+            .padding(8);
         if state.settings.active_tab == tab {
             b = b.style(button::primary);
         }
         tabs_row = tabs_row.push(b);
     }
-    let content: iced::Element<'a, Message, iced::Theme, iced_wgpu::Renderer> = match state.settings.active_tab {
-        crate::app::Tab::Quick => column![text("Quick").size(16), text(state.config.appearance.wallcolors.wallpaper_path.clone()).size(12)].spacing(8).padding(12).into(),
-        crate::app::Tab::Appearance => column![text("Appearance").size(16)].spacing(8).padding(12).into(),
-        crate::app::Tab::Interface => column![text("Interface").size(16)].spacing(8).padding(12).into(),
-        crate::app::Tab::Services => column![text("Services").size(16)].spacing(8).padding(12).into(),
-        crate::app::Tab::Network => column![text("Network").size(16), text("Wi-Fi via zbus NetworkManager").size(12), button(text("Scan").size(12)).on_press(Message::SettingsTab(crate::app::Tab::Network)).padding(6)].spacing(8).padding(12).into(),
-        crate::app::Tab::Bluetooth => column![text("Bluetooth").size(16), text("BlueZ via zbus").size(12), button(text("Scan").size(12)).on_press(Message::SettingsTab(crate::app::Tab::Bluetooth)).padding(6)].spacing(8).padding(12).into(),
-        crate::app::Tab::About => column![text("Zex Shell").size(18), text(env!("CARGO_PKG_VERSION")).size(12)].spacing(8).padding(12).into(),
-    };
-    let col = column![tabs_row, scrollable(content).height(400)].spacing(12).padding(12).width(700);
+    let content: iced::Element<'a, Message, iced::Theme, iced_wgpu::Renderer> =
+        match state.settings.active_tab {
+            crate::app::Tab::Quick => column![
+                text("Quick").size(16),
+                text(state.config.appearance.wallcolors.wallpaper_path.clone()).size(12)
+            ]
+            .spacing(8)
+            .padding(12)
+            .into(),
+            crate::app::Tab::Appearance => column![text("Appearance").size(16)]
+                .spacing(8)
+                .padding(12)
+                .into(),
+            crate::app::Tab::Interface => column![text("Interface").size(16)]
+                .spacing(8)
+                .padding(12)
+                .into(),
+            crate::app::Tab::Services => column![text("Services").size(16)]
+                .spacing(8)
+                .padding(12)
+                .into(),
+            crate::app::Tab::Network => {
+                let mut col = column![text("Network").size(16)].spacing(8);
+                col = col.push(
+                    row![
+                        button(text("Scan").size(10))
+                            .on_press(Message::NetworkScan)
+                            .padding(6),
+                        text("NetworkManager + iwd via zbus").size(10)
+                    ]
+                    .spacing(8),
+                );
+                if let Some(snap) = &state.network_nm {
+                    col = col.push(
+                        text(format!(
+                            "NM: Wi-Fi {} | Ethernet {}",
+                            if snap.wifi_enabled { "on" } else { "off" },
+                            if snap.ethernet.connected {
+                                "connected"
+                            } else {
+                                "off"
+                            }
+                        ))
+                        .size(10),
+                    );
+                    for ap in snap.access_points.iter().take(10) {
+                        col = col.push(
+                            row![
+                                text(&ap.ssid).size(10),
+                                text(format!("{}%", ap.strength)).size(10),
+                                text(if ap.secured { "🔒" } else { "" }).size(10)
+                            ]
+                            .spacing(8),
+                        );
+                    }
+                } else {
+                    col = col.push(text("NM: unavailable").size(10));
+                }
+                if let Some(snap) = &state.network_iwd {
+                    col = col.push(
+                        text(format!(
+                            "iwd: {} {} {}",
+                            snap.interface,
+                            snap.state,
+                            if snap.scanning { "scanning" } else { "" }
+                        ))
+                        .size(10),
+                    );
+                    for ap in snap.networks.iter().take(10) {
+                        col = col.push(
+                            row![
+                                text(&ap.ssid).size(10),
+                                text(format!("{}dBm", ap.signal_dbm)).size(10)
+                            ]
+                            .spacing(8),
+                        );
+                    }
+                } else {
+                    col = col.push(text("iwd: unavailable").size(10));
+                }
+                scrollable(col.padding(12)).into()
+            }
+            crate::app::Tab::Bluetooth => {
+                let mut col = column![text("Bluetooth").size(16)].spacing(8);
+                col = col.push(
+                    button(text("Scan").size(10))
+                        .on_press(Message::BluetoothScan)
+                        .padding(6),
+                );
+                if let Some(snap) = &state.bluetooth {
+                    col = col.push(
+                        text(format!(
+                            "{} devices, powered: {}",
+                            snap.devices.len(),
+                            snap.powered
+                        ))
+                        .size(10),
+                    );
+                    for d in snap.devices.iter().take(10) {
+                        col = col.push(
+                            row![
+                                text(&d.alias).size(10),
+                                text(if d.connected { "●" } else { "○" }).size(10)
+                            ]
+                            .spacing(8),
+                        );
+                    }
+                } else {
+                    col = col.push(text("No data - press Scan").size(10));
+                }
+                scrollable(col.padding(12)).into()
+            }
+            crate::app::Tab::About => column![
+                text("Zex Shell").size(18),
+                text(env!("CARGO_PKG_VERSION")).size(12)
+            ]
+            .spacing(8)
+            .padding(12)
+            .into(),
+        };
+    let col = column![tabs_row, scrollable(content).height(400)]
+        .spacing(12)
+        .padding(12)
+        .width(700);
     container(col)
         .center_x(iced::Fill)
         .center_y(iced::Fill)
@@ -36,7 +152,10 @@ pub fn view<'a>(state: &'a State) -> iced::Element<'a, Message, iced::Theme, ice
         .height(550)
         .style(|_: &iced::Theme| container::Style {
             background: Some(iced::Color::from_rgba(0.1, 0.1, 0.1, 0.95).into()),
-            border: iced::Border { radius: 16.0.into(), ..Default::default() },
+            border: iced::Border {
+                radius: 16.0.into(),
+                ..Default::default()
+            },
             ..Default::default()
         })
         .into()
