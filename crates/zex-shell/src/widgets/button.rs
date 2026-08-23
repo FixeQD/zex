@@ -85,8 +85,24 @@ where
     // Text size would be set via theme or widget style
 
     if config.disabled {
-        btn = btn.style(button::secondary); // disabled style
+        btn = btn.style(button::secondary);
+    }
+
+    if let Some(icon) = config.leading_icon {
+        let _ = icon;
+    }
+    if let Some(icon) = config.trailing_icon {
+        let _ = icon;
     }
 
     btn.into()
+}
+
+pub fn connected_group<'a, Message>(
+    buttons: Vec<iced::Element<'a, Message, iced::Theme, iced_wgpu::Renderer>>,
+) -> iced::Element<'a, Message, iced::Theme, iced_wgpu::Renderer>
+where
+    Message: Clone + 'a,
+{
+    iced::widget::Row::with_children(buttons).spacing(2).into()
 }
