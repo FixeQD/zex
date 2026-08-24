@@ -1,13 +1,13 @@
 pub mod bar;
+pub mod corners;
 pub mod launcher;
-pub mod quickcenter;
+pub mod lockscreen;
+pub mod notifications;
 pub mod osd;
 pub mod powermenu;
-pub mod lockscreen;
-pub mod wallpaper;
-pub mod corners;
-pub mod notifications;
+pub mod quickcenter;
 pub mod settings;
+pub mod wallpaper;
 
 use iced::window::Id as IcedId;
 use iced_exwlshell::reexport::{
@@ -54,7 +54,10 @@ fn anchor_from_vec(v: &[zex_core::settings::Anchor]) -> Anchor {
     }
 }
 
-/// Factory: translate a high-level WindowKind into low-level NewLayerShellSettings.
+/// Factory: translate a high-level WindowKind into low-level NewLayerShellSettings
+///
+/// TODO: `monitor` isn't resolved to a real output/connector name, so every kind uses `OutputOption::Active` (compositor picks) regardless of the requested monitor.
+/// Needs an index -> connector-name lookup to fix properly
 pub fn layer_settings_for(kind: &WindowKind, cfg: &Settings) -> NewLayerShellSettings {
     match kind {
         WindowKind::Bar { monitor, bar_id } => {
@@ -63,14 +66,21 @@ pub fn layer_settings_for(kind: &WindowKind, cfg: &Settings) -> NewLayerShellSet
             } else {
                 (cfg.interface.bar.side.as_str(), cfg.interface.bar.density)
             };
+            let thickness = thickness_for_density(density);
+            // wlr-layer-shell requires an explicit size on any axis not anchored to both opposite edges 0 on the anchored-both-edges axis means fill.
+            let size = if matches!(side, "left" | "right") {
+                Some((thickness as u32, 0))
+            } else {
+                Some((0, thickness as u32))
+            };
             NewLayerShellSettings {
                 anchor: anchor_from_side(side),
                 layer: Layer::Top,
-                exclusive_zone: Some(thickness_for_density(density)),
-                size: None,
+                exclusive_zone: Some(thickness),
+                size,
                 margin: None,
                 keyboard_interactivity: KeyboardInteractivity::None,
-                output_option: OutputOption::OutputName(format!("monitor-{}", monitor)),
+                output_option: OutputOption::Active,
                 events_transparent: false,
                 namespace: Some(if *bar_id == 0 {
                     format!("zex-bar-{}", monitor)
@@ -86,7 +96,7 @@ pub fn layer_settings_for(kind: &WindowKind, cfg: &Settings) -> NewLayerShellSet
             size: None,
             margin: None,
             keyboard_interactivity: KeyboardInteractivity::None,
-            output_option: OutputOption::OutputName(format!("monitor-{}", monitor)),
+            output_option: OutputOption::Active,
             events_transparent: true,
             namespace: Some(format!("zex-wallpaper-{}", monitor)),
         },
@@ -97,7 +107,7 @@ pub fn layer_settings_for(kind: &WindowKind, cfg: &Settings) -> NewLayerShellSet
             size: Some((600, 500)),
             margin: None,
             keyboard_interactivity: KeyboardInteractivity::Exclusive,
-            output_option: OutputOption::LastOutput,
+            output_option: OutputOption::Active,
             events_transparent: false,
             namespace: Some("zex-launcher".into()),
         },
@@ -108,7 +118,7 @@ pub fn layer_settings_for(kind: &WindowKind, cfg: &Settings) -> NewLayerShellSet
             size: Some((400, 600)),
             margin: None,
             keyboard_interactivity: KeyboardInteractivity::Exclusive,
-            output_option: OutputOption::LastOutput,
+            output_option: OutputOption::Active,
             events_transparent: false,
             namespace: Some("zex-quickcenter".into()),
         },
@@ -121,7 +131,7 @@ pub fn layer_settings_for(kind: &WindowKind, cfg: &Settings) -> NewLayerShellSet
                 size: Some((300, 80)),
                 margin: Some((10, 10, 10, 10)),
                 keyboard_interactivity: KeyboardInteractivity::None,
-                output_option: OutputOption::LastOutput,
+                output_option: OutputOption::Active,
                 events_transparent: false,
                 namespace: Some("zex-osd".into()),
             }
@@ -133,7 +143,7 @@ pub fn layer_settings_for(kind: &WindowKind, cfg: &Settings) -> NewLayerShellSet
             size: Some((400, 300)),
             margin: None,
             keyboard_interactivity: KeyboardInteractivity::Exclusive,
-            output_option: OutputOption::LastOutput,
+            output_option: OutputOption::Active,
             events_transparent: false,
             namespace: Some("zex-powermenu".into()),
         },
@@ -146,7 +156,7 @@ pub fn layer_settings_for(kind: &WindowKind, cfg: &Settings) -> NewLayerShellSet
                 size: None,
                 margin: Some((10, 10, 10, 10)),
                 keyboard_interactivity: KeyboardInteractivity::None,
-                output_option: OutputOption::OutputName(format!("monitor-{}", monitor)),
+                output_option: OutputOption::Active,
                 events_transparent: false,
                 namespace: Some(format!("zex-notifications-{}", monitor)),
             }
@@ -166,7 +176,7 @@ pub fn layer_settings_for(kind: &WindowKind, cfg: &Settings) -> NewLayerShellSet
                 size: Some((25, 25)),
                 margin: None,
                 keyboard_interactivity: KeyboardInteractivity::None,
-                output_option: OutputOption::LastOutput,
+                output_option: OutputOption::Active,
                 events_transparent: true,
                 namespace: Some(format!("zex-corner-{}", name)),
             }
@@ -178,7 +188,7 @@ pub fn layer_settings_for(kind: &WindowKind, cfg: &Settings) -> NewLayerShellSet
             size: None,
             margin: None,
             keyboard_interactivity: KeyboardInteractivity::Exclusive,
-            output_option: OutputOption::OutputName(format!("monitor-{}", monitor)),
+            output_option: OutputOption::Active,
             events_transparent: false,
             namespace: Some(format!("zex-lockscreen-{}", monitor)),
         },
@@ -189,7 +199,7 @@ pub fn layer_settings_for(kind: &WindowKind, cfg: &Settings) -> NewLayerShellSet
             size: Some((700, 550)),
             margin: None,
             keyboard_interactivity: KeyboardInteractivity::Exclusive,
-            output_option: OutputOption::LastOutput,
+            output_option: OutputOption::Active,
             events_transparent: false,
             namespace: Some("zex-settings".into()),
         },

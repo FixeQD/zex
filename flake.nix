@@ -143,8 +143,14 @@
 
       env.LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath buildInputs;
       env.LIBCLANG_PATH = "${pkgs.libclang.lib}/lib";
-      # Required for iced_wgpu
-      env.VK_ICD_FILENAMES = "${pkgs.vulkan-loader}/share/vulkan/icd.d/lvp_icd.x86_64.json";
+      # NOTE: previously hardcoded VK_ICD_FILENAMES to
+      # `${pkgs.vulkan-loader}/share/vulkan/icd.d/lvp_icd.x86_64.json`, which
+      # doesn't exist (vulkan-loader ships no ICDs; those live in `mesa`) and
+      # even if it did, it would force the Lavapipe *software* renderer and
+      # override the system's normal ICD discovery. Leaving VK_ICD_FILENAMES
+      # unset lets the Vulkan loader fall back to the system-registered ICDs
+      # (e.g. `/run/opengl-driver/share/vulkan/icd.d` from
+      # `hardware.graphics.enable`), which is what picks up the real GPU.
     };
   }) // {
     homeManagerModules.default = { config, lib, pkgs, ... }:

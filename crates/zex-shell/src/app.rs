@@ -244,12 +244,14 @@ impl TryInto<ExwlShellCustomActionWithId> for Message {
     type Error = Self;
     fn try_into(self) -> Result<ExwlShellCustomActionWithId, Self::Error> {
         match self {
+            // Outer id must be None: window doesn't exist yet,
+            // else handle_layer_shell_action's readiness gate requeues this forever instead of creating it
             Message::NewLayerShell(settings, id) => Ok(ExwlShellCustomActionWithId(
-                Some(id),
+                None,
                 ExwlShellCustomAction::NewLayerShell { settings, id },
             )),
             Message::NewBaseWindow(settings, id) => Ok(ExwlShellCustomActionWithId(
-                Some(id),
+                None,
                 ExwlShellCustomAction::NewBaseWindow { settings, id },
             )),
             Message::DoLock => Ok(ExwlShellCustomActionWithId(
@@ -288,10 +290,7 @@ pub fn shell_info_to_message(info: NewShellInfo) -> Option<Message> {
             WindowKind::Lockscreen { monitor: 0 },
             info.id,
         )),
-        WlShellType::XdgTopLevel => Some(Message::WindowCreated(
-            WindowKind::Settings,
-            info.id,
-        )),
+        WlShellType::XdgTopLevel => Some(Message::WindowCreated(WindowKind::Settings, info.id)),
         WlShellType::PopUp => Some(Message::WindowCreated(
             WindowKind::Notification { monitor: 0 },
             info.id,
@@ -332,7 +331,22 @@ impl iced::Program for ZexProgram {
                 iced::Task::none()
             }
             Message::WindowCreated(kind, id) => {
-                state.windows.insert(id, WindowState { kind });
+                // shell_info_to_message only knows the raw wayland shell type,
+                // not WindowKind, so prefer the kind requested via OpenLayerShell when it has one
+                let resolved_kind = if let Some(pos) =
+                    state.pending_windows.iter().position(|(_, pid)| *pid == id)
+                {
+                    state.pending_windows.remove(pos).0
+                } else {
+                    tracing::warn!(?id, guessed_kind = ?kind, "window created without matching pending request");
+                    kind
+                };
+                state.windows.insert(
+                    id,
+                    WindowState {
+                        kind: resolved_kind,
+                    },
+                );
                 iced::Task::none()
             }
             Message::BaseWindowCreated(_, id) => {
@@ -363,8 +377,13 @@ impl iced::Program for ZexProgram {
             }
             Message::OpenLayerShell(kind) => {
                 let id = IcedId::unique();
-                state.pending_windows.push((kind, id));
-                iced::Task::none()
+                tracing::debug!(?kind, ?id, "requesting new layer shell");
+                state.pending_windows.push((kind.clone(), id));
+                return iced::Task::done(crate::windows::create_layer_shell(
+                    kind,
+                    &state.config,
+                    id,
+                ));
             }
             Message::OpenBaseWindow(kind) => {
                 let id = IcedId::unique();
@@ -484,9 +503,7 @@ impl iced::Program for ZexProgram {
                 if state.launcher.mode == LauncherMode::Calculator {
                     let mut ctx = fend_core::Context::new();
                     match fend_core::evaluate(&q, &mut ctx) {
-                        Ok(r) => {
-                            state.launcher.calc_result = Some(r.get_main_result().to_string())
-                        }
+                        Ok(r) => state.launcher.calc_result = Some(r.get_main_result().to_string()),
                         Err(_) => state.launcher.calc_result = None,
                     }
                 }
@@ -500,7 +517,12 @@ impl iced::Program for ZexProgram {
                 iced::Task::none()
             }
             Message::LauncherEnter => {
-                if let Some(app) = state.launcher.filtered.get(state.launcher.selected).cloned() {
+                if let Some(app) = state
+                    .launcher
+                    .filtered
+                    .get(state.launcher.selected)
+                    .cloned()
+                {
                     let _ = zex_launcher::apps::spawn_entry(
                         &app,
                         zex_launcher::apps::DEFAULT_TERMINAL_TEMPLATE,
@@ -687,12 +709,22 @@ impl iced::Program for ZexProgram {
                 iced::Task::none()
             }
             Message::ShellEvent(_) => iced::Task::none(),
-            Message::NewLayerShell(_, _)
+            // Should only land here if TryInto<ExwlShellCustomActionWithId> failed to intercept it: means the action was silently dropped
+            msg @ (Message::NewLayerShell(_, _)
             | Message::NewBaseWindow(_, _)
             | Message::DoLock
             | Message::DoUnlock
-            | Message::RemoveWindow(_) => iced::Task::none(),
-            _ => iced::Task::none(),
+            | Message::RemoveWindow(_)) => {
+                tracing::error!(
+                    ?msg,
+                    "system action reached update() instead of being intercepted"
+                );
+                iced::Task::none()
+            }
+            other => {
+                tracing::trace!(?other, "unhandled message, ignoring");
+                iced::Task::none()
+            }
         }
     }
 
@@ -703,7 +735,9 @@ impl iced::Program for ZexProgram {
     ) -> iced::Element<'a, Message, Theme, iced_wgpu::Renderer> {
         if let Some(ws) = state.windows.get(&window) {
             match &ws.kind {
-                WindowKind::Bar { monitor, bar_id } => crate::windows::bar::view(*monitor, *bar_id, state),
+                WindowKind::Bar { monitor, bar_id } => {
+                    crate::windows::bar::view(*monitor, *bar_id, state)
+                }
                 WindowKind::Wallpaper { .. } => crate::windows::wallpaper::view(state),
                 WindowKind::Lockscreen { .. } => crate::windows::lockscreen::view(state),
                 WindowKind::PowerMenu => crate::windows::powermenu::view(state),
@@ -713,9 +747,14 @@ impl iced::Program for ZexProgram {
                 WindowKind::Notification { .. } => crate::windows::notifications::view(state),
                 WindowKind::Corner { .. } => crate::windows::corners::view(state),
                 WindowKind::Settings => crate::windows::settings::view(state),
-                _ => iced::widget::text(format!("{ws:?}")).into(),
+                other => {
+                    tracing::warn!(?window, kind = ?other, "no view() branch for this window kind");
+                    iced::widget::text(format!("{ws:?}")).into()
+                }
             }
         } else {
+            // No WindowState for this id: WindowCreated hasn't fired yet or never will
+            tracing::warn!(?window, "view() called for an untracked window id");
             iced::widget::text("zex-shell").into()
         }
     }
