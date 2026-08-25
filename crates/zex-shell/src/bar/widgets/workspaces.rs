@@ -1,5 +1,6 @@
 use iced::widget::{Row, button, text};
-use iced::Element;
+use iced::{Border, Color};
+use zex_core::theme::palette::Palette;
 use zex_services::compositor::{WindowInfo, WorkspaceInfo};
 
 use crate::app::Message;
@@ -36,15 +37,52 @@ pub struct Options {
     pub display_offset: i32,
 }
 
+/// Workspace pill: transparent -> hover surface_container_highest -> active primary/on_primary.
+fn pill(
+    palette: &Palette,
+    active: bool,
+) -> impl Fn(&iced::Theme, button::Status) -> button::Style + '_ {
+    move |_, status| {
+        let (background, text_color) = if active {
+            (
+                Color::from(palette.primary),
+                Color::from(palette.on_primary),
+            )
+        } else {
+            match status {
+                button::Status::Hovered | button::Status::Pressed => (
+                    Color::from(palette.surface_container_highest),
+                    Color::from(palette.on_background),
+                ),
+                _ => (Color::TRANSPARENT, Color::from(palette.on_background)),
+            }
+        };
+        button::Style {
+            background: Some(background.into()),
+            text_color,
+            border: Border {
+                radius: 20.0.into(),
+                ..Default::default()
+            },
+            ..Default::default()
+        }
+    }
+}
+
 pub fn view<'a>(
     workspaces: &[WorkspaceInfo],
     windows: &[WindowInfo],
     opts: Options,
+    palette: &'a Palette,
 ) -> iced::Element<'a, Message, iced::Theme, iced_wgpu::Renderer> {
     let mut real: Vec<i32> = workspaces.iter().map(|w| w.id).collect();
     real.sort_unstable();
     real.dedup();
-    let active = workspaces.iter().find(|w| w.active).map(|w| w.id).unwrap_or(-1);
+    let active = workspaces
+        .iter()
+        .find(|w| w.active)
+        .map(|w| w.id)
+        .unwrap_or(-1);
     let (from, to) = if opts.fixed {
         page_window(active, opts.amount)
     } else if real.is_empty() {
@@ -52,12 +90,9 @@ pub fn view<'a>(
     } else {
         (*real.first().unwrap(), *real.last().unwrap())
     };
-    let mut row = Row::new().spacing(4);
-    for id in from..=to {
-        let is_active = id == active;
-        let raw = id - opts.display_offset;
-        let label = match opts.style {
-            Style::Numbers => (id).to_string(),
+    fn label(style: Style, windows: &[WindowInfo], id: i32) -> String {
+        match style {
+            Style::Numbers => id.to_string(),
             Style::Dots => "•".to_string(),
             Style::Windows => {
                 let names: Vec<String> = windows
@@ -71,14 +106,54 @@ pub fn view<'a>(
                     names.join(" ")
                 }
             }
-        };
-        let mut btn = button(text(label).size(if opts.style == Style::Dots { 10 } else { 12 }))
-            .on_press(Message::SwitchWorkspace(raw))
-            .padding([4, 8]);
-        if is_active {
-            btn = btn.style(button::primary);
         }
-        row = row.push(btn);
     }
-    row.into()
+
+    if opts.vertical {
+        let mut col = iced::widget::Column::new().spacing(4);
+        for id in from..=to {
+            let is_active = id == active;
+            let raw = id - opts.display_offset;
+            let padding: [u16; 2] = if opts.style == Style::Dots {
+                [2, 2]
+            } else {
+                [10, 4]
+            };
+            let btn = button(
+                text(label(opts.style, windows, id)).size(if opts.style == Style::Dots {
+                    10
+                } else {
+                    12
+                }),
+            )
+            .on_press(Message::SwitchWorkspace(raw))
+            .padding(padding)
+            .style(pill(palette, is_active));
+            col = col.push(btn);
+        }
+        col.into()
+    } else {
+        let mut row = Row::new().spacing(4);
+        for id in from..=to {
+            let is_active = id == active;
+            let raw = id - opts.display_offset;
+            let padding: [u16; 2] = if opts.style == Style::Dots {
+                [2, 2]
+            } else {
+                [4, 10]
+            };
+            let btn = button(
+                text(label(opts.style, windows, id)).size(if opts.style == Style::Dots {
+                    10
+                } else {
+                    12
+                }),
+            )
+            .on_press(Message::SwitchWorkspace(raw))
+            .padding(padding)
+            .style(pill(palette, is_active));
+            row = row.push(btn);
+        }
+        row.into()
+    }
 }

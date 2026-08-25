@@ -6961,6 +6961,7 @@ dependencies = [
  "urlencoding",
  "wayland-client",
  "wayland-protocols-wlr",
+ "zex-core",
 ]
 
 [[package]]
@@ -6980,6 +6981,7 @@ dependencies = [
  "tokio",
  "tracing",
  "zbus",
+ "zex-core",
 ]
 
 [[package]]

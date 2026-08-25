@@ -5,7 +5,7 @@ use tarpc::context;
 use tarpc::tokio_serde::formats::Json;
 use tokio::net::UnixStream;
 use tokio_util::codec::LengthDelimitedCodec;
-use zex_launcher::ipc::{Blocking, Hit, Mode, ZexControlClient};
+use zex_launcher::ipc::{Mode, ZexControlClient};
 
 #[derive(Parser)]
 #[command(name = "zexctl", about = "Control the zex shell daemon")]
@@ -106,13 +106,17 @@ async fn run_command(cli: Cli) -> Result<()> {
             println!("quit");
         }
         Command::Show { modes } => {
-            client.show(context::current(), parse_modes(modes)).await??;
+            client
+                .show(context::current(), parse_modes(modes))
+                .await??;
         }
         Command::Hide => {
             client.hide(context::current()).await??;
         }
         Command::Toggle { modes } => {
-            client.toggle(context::current(), parse_modes(modes)).await??;
+            client
+                .toggle(context::current(), parse_modes(modes))
+                .await??;
         }
         Command::Query { text, limit } => {
             let hits = client.query(context::current(), text, limit).await??;
@@ -127,7 +131,9 @@ async fn run_command(cli: Cli) -> Result<()> {
 
 async fn lock_session() -> Result<()> {
     use zex_services::lockscreen::{LOCK_DESTINATION, LOCK_INTERFACE, LOCK_OBJECT_PATH};
-    let conn = zbus::Connection::session().await.context("session bus unavailable")?;
+    let conn = zbus::Connection::session()
+        .await
+        .context("session bus unavailable")?;
     conn.call_method(
         Some(LOCK_DESTINATION),
         LOCK_OBJECT_PATH,

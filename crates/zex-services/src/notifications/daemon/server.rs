@@ -13,6 +13,7 @@ pub struct NotificationsServer {
 
 #[interface(name = "org.freedesktop.Notifications")]
 impl NotificationsServer {
+    #[allow(clippy::too_many_arguments)]
     async fn notify(
         &self,
         app_name: String,

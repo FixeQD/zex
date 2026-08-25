@@ -38,7 +38,7 @@ pub fn collect_from(dirs: &[PathBuf]) -> Vec<AppInfo> {
         walk(dir, &mut apps);
     }
     let mut result: Vec<AppInfo> = apps.into_values().collect();
-    result.sort_by(|a, b| a.title.to_lowercase().cmp(&b.title.to_lowercase()));
+    result.sort_by_key(|a| a.title.to_lowercase());
     result
 }
 
@@ -50,10 +50,10 @@ fn walk(dir: &Path, apps: &mut BTreeMap<String, AppInfo>) {
         let path = entry.path();
         if path.is_dir() {
             walk(&path, apps);
-        } else if path.extension().is_some_and(|ext| ext == "desktop") {
-            if let Some(app) = parse_app_file(&path) {
-                apps.entry(app.id.clone()).or_insert(app);
-            }
+        } else if path.extension().is_some_and(|ext| ext == "desktop")
+            && let Some(app) = parse_app_file(&path)
+        {
+            apps.entry(app.id.clone()).or_insert(app);
         }
     }
 }

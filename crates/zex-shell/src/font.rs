@@ -19,9 +19,12 @@ pub fn font() -> iced::Font {
     }
 }
 
+pub fn icon<'a>(name: &'a str) -> iced::widget::Text<'a, iced::Theme, iced_wgpu::Renderer> {
+    iced::widget::text(name)
+        .font(font())
+        .shaping(iced::widget::text::Shaping::Advanced)
+}
+
 pub fn load() -> Option<std::borrow::Cow<'static, [u8]>> {
-    Assets::get("MaterialSymbolsOutlined.ttf").map(|f| {
-        let v: Vec<u8> = f.data.to_vec();
-        std::borrow::Cow::Owned(v)
-    })
+    bytes().map(std::borrow::Cow::Owned)
 }

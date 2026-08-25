@@ -220,17 +220,16 @@ fn capture(out: &flume::Sender<Entry>) {
     };
     if let Ok(image) = board.get_image()
         && !image.bytes.is_empty()
-    {
-        if applied(
+        && applied(
             out,
             Entry::new(Content::Image {
                 width: image.width,
                 height: image.height,
                 rgba: image.bytes.to_vec(),
             }),
-        ) {
-            return;
-        }
+        )
+    {
+        return;
     }
     if let Ok(text) = board.get_text()
         && !text.is_empty()

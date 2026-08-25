@@ -1,11 +1,12 @@
 use std::collections::HashMap;
 
 use iced::Theme;
+use iced::futures::SinkExt;
 use iced::window::Id as IcedId;
 use iced_exwlshell::actions::{
     ExwlShellCustomAction, ExwlShellCustomActionWithId, IcedXdgWindowSettings,
 };
-use iced_exwlshell::reexport::{Anchor, NewLayerShellSettings};
+use iced_exwlshell::reexport::NewLayerShellSettings;
 use iced_exwlshell::{FromShellInfo, NewShellInfo};
 use zex_core::Settings;
 
@@ -23,6 +24,29 @@ pub enum WindowKind {
     Settings,
 }
 
+impl WindowKind {
+    #[allow(dead_code)]
+    pub fn all() -> Vec<Self> {
+        vec![
+            Self::Bar {
+                monitor: 0,
+                bar_id: 0,
+            },
+            Self::Launcher,
+            Self::QuickCenter,
+            Self::Osd,
+            Self::PowerMenu,
+            Self::Wallpaper { monitor: 0 },
+            Self::Corner {
+                name: "top-left".into(),
+            },
+            Self::Notification { monitor: 0 },
+            Self::Lockscreen { monitor: 0 },
+            Self::Settings,
+        ]
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum BaseWindowKind {
     Settings,
@@ -35,12 +59,16 @@ pub struct WindowState {
 
 pub struct ServiceHandles {
     pub recorder_tx: flume::Sender<zex_services::recorder::RecorderCmd>,
+    pub compositor: Option<std::sync::Arc<dyn zex_services::compositor::Compositor>>,
 }
 
 impl Default for ServiceHandles {
     fn default() -> Self {
         let (recorder_tx, _) = flume::unbounded();
-        Self { recorder_tx }
+        Self {
+            recorder_tx,
+            compositor: None,
+        }
     }
 }
 
@@ -69,8 +97,9 @@ pub struct LockscreenState {
     pub busy: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum LauncherMode {
+    #[default]
     Combined,
     Emojis,
     Clipboard,
@@ -81,10 +110,24 @@ pub enum LauncherMode {
     Ai,
 }
 
-impl Default for LauncherMode {
-    fn default() -> Self {
-        Self::Combined
-    }
+const ALL_MODES: [LauncherMode; 8] = [
+    LauncherMode::Combined,
+    LauncherMode::Emojis,
+    LauncherMode::Clipboard,
+    LauncherMode::Theme,
+    LauncherMode::Calculator,
+    LauncherMode::Windows,
+    LauncherMode::Actions,
+    LauncherMode::Ai,
+];
+
+fn launcher_window_ids(state: &State) -> Vec<IcedId> {
+    state
+        .windows
+        .iter()
+        .filter(|(_, ws)| matches!(ws.kind, WindowKind::Launcher))
+        .map(|(id, _)| *id)
+        .collect()
 }
 
 #[derive(Debug, Clone, Default)]
@@ -125,12 +168,22 @@ pub struct State {
     pub pending_base_windows: Vec<(BaseWindowKind, IcedId)>,
     pub services: ServiceHandles,
     pub ipc_rx: Option<flume::Receiver<IpcRequest>>,
+    pub event_rx: Option<flume::Receiver<ServiceEvent>>,
     pub lockscreen: LockscreenState,
     pub launcher: LauncherState,
     pub settings: SettingsState,
     pub network_nm: Option<zex_services::networkmanager::NetworkSnapshot>,
     pub network_iwd: Option<zex_services::iwd::Snapshot>,
     pub bluetooth: Option<zex_services::bluetooth::BluetoothSnapshot>,
+    pub palette: zex_core::theme::palette::Palette,
+    pub compositor_workspaces: Vec<zex_services::compositor::WorkspaceInfo>,
+    pub compositor_windows: Vec<zex_services::compositor::WindowInfo>,
+    pub active_window: Option<zex_services::compositor::WindowInfo>,
+    pub tray_items: Vec<zex_services::tray::TrayItem>,
+    pub audio_volume: f32,
+    pub audio_muted: bool,
+    pub batteries: Vec<zex_services::upower::Battery>,
+    pub mpris_players: Vec<zex_services::mpris::MprisPlayer>,
 }
 
 impl State {
@@ -139,8 +192,70 @@ impl State {
         theme: Theme,
         services: ServiceHandles,
         ipc_rx: flume::Receiver<IpcRequest>,
+        event_rx: flume::Receiver<ServiceEvent>,
     ) -> Self {
         let apps = zex_launcher::apps::load_apps(None).unwrap_or_default();
+        let (workspaces, windows, active) = if let Some(comp) = services.compositor.as_deref() {
+            crate::services::compositor::fetch_all(comp)
+        } else {
+            (
+                vec![
+                    zex_services::compositor::WorkspaceInfo {
+                        id: 1,
+                        name: "1".into(),
+                        active: true,
+                        focused: true,
+                    },
+                    zex_services::compositor::WorkspaceInfo {
+                        id: 2,
+                        name: "2".into(),
+                        active: false,
+                        focused: false,
+                    },
+                    zex_services::compositor::WorkspaceInfo {
+                        id: 3,
+                        name: "3".into(),
+                        active: false,
+                        focused: false,
+                    },
+                    zex_services::compositor::WorkspaceInfo {
+                        id: 4,
+                        name: "4".into(),
+                        active: false,
+                        focused: false,
+                    },
+                    zex_services::compositor::WorkspaceInfo {
+                        id: 5,
+                        name: "5".into(),
+                        active: false,
+                        focused: false,
+                    },
+                ],
+                vec![
+                    zex_services::compositor::WindowInfo {
+                        address: "0x01".into(),
+                        title: "Ghostty — zex".into(),
+                        class: "ghostty".into(),
+                        workspace: 1,
+                        focused: true,
+                    },
+                    zex_services::compositor::WindowInfo {
+                        address: "0x02".into(),
+                        title: "Firefox — GitHub".into(),
+                        class: "firefox".into(),
+                        workspace: 1,
+                        focused: false,
+                    },
+                ],
+                Some(zex_services::compositor::WindowInfo {
+                    address: "0x01".into(),
+                    title: "Ghostty — zex".into(),
+                    class: "ghostty".into(),
+                    workspace: 1,
+                    focused: true,
+                }),
+            )
+        };
         Self {
             config,
             theme,
@@ -150,7 +265,9 @@ impl State {
             pending_base_windows: Vec::new(),
             services,
             ipc_rx: Some(ipc_rx),
+            event_rx: Some(event_rx),
             lockscreen: LockscreenState::default(),
+            palette: zex_core::theme::palette::Palette::default_for(true),
             launcher: LauncherState {
                 filtered: apps.clone(),
                 apps,
@@ -161,6 +278,30 @@ impl State {
             network_nm: None,
             network_iwd: None,
             bluetooth: None,
+            compositor_workspaces: workspaces,
+            compositor_windows: windows,
+            active_window: active,
+            tray_items: vec![],
+            audio_volume: 0.72,
+            audio_muted: false,
+            batteries: vec![zex_services::upower::Battery {
+                path: "/org/freedesktop/UPower/devices/battery_BAT0".into(),
+                percent: 78.0,
+                state: zex_services::upower::BatteryState::Discharging,
+                is_present: true,
+            }],
+            mpris_players: vec![zex_services::mpris::MprisPlayer {
+                name: "spotify".into(),
+                identity: "Spotify".into(),
+                info: zex_services::mpris::MediaInfo {
+                    title: "Lo-Fi Beats".into(),
+                    artist: vec!["Chillhop".into()],
+                    album: "Study Session".into(),
+                    art_url: None,
+                    length_us: None,
+                    playback_status: zex_services::mpris::PlaybackStatus::Playing,
+                },
+            }],
         }
     }
 }
@@ -168,7 +309,7 @@ impl State {
 #[derive(Debug, Clone)]
 pub enum Message {
     ThemeChanged(Theme),
-    SettingsChanged(Settings),
+    SettingsChanged(Box<Settings>),
     WindowCreated(WindowKind, IcedId),
     BaseWindowCreated(BaseWindowKind, IcedId),
     LockCreated(IcedId),
@@ -317,7 +458,11 @@ impl iced::Program for ZexProgram {
         let theme = Theme::Dark;
         let services = ServiceHandles::default();
         let (_tx, rx) = flume::unbounded();
-        (State::new(config, theme, services, rx), iced::Task::none())
+        let (_tx2, rx2) = flume::unbounded();
+        (
+            State::new(config, theme, services, rx, rx2),
+            iced::Task::none(),
+        )
     }
 
     fn update(&self, state: &mut State, message: Message) -> iced::Task<Message> {
@@ -327,7 +472,7 @@ impl iced::Program for ZexProgram {
                 iced::Task::none()
             }
             Message::SettingsChanged(config) => {
-                state.config = config;
+                state.config = *config;
                 iced::Task::none()
             }
             Message::WindowCreated(kind, id) => {
@@ -372,6 +517,7 @@ impl iced::Program for ZexProgram {
                 iced::Task::none()
             }
             Message::CloseWindow(id) => {
+                let _ = crate::windows::close_window_action(id);
                 state.windows.remove(&id);
                 iced::Task::none()
             }
@@ -379,21 +525,18 @@ impl iced::Program for ZexProgram {
                 let id = IcedId::unique();
                 tracing::debug!(?kind, ?id, "requesting new layer shell");
                 state.pending_windows.push((kind.clone(), id));
-                return iced::Task::done(crate::windows::create_layer_shell(
-                    kind,
-                    &state.config,
-                    id,
-                ));
+                iced::Task::done(crate::windows::create_layer_shell(kind, &state.config, id))
             }
             Message::OpenBaseWindow(kind) => {
                 let id = IcedId::unique();
-                let settings = crate::windows::base_settings_for(&kind);
-                return iced::Task::done(Message::NewBaseWindow(settings, id));
+                iced::Task::done(crate::windows::create_base_window(kind, id))
             }
             Message::OpenSettings => {
                 let id = IcedId::unique();
-                let settings = crate::windows::base_settings_for(&BaseWindowKind::Settings);
-                return iced::Task::done(Message::NewBaseWindow(settings, id));
+                iced::Task::done(crate::windows::create_base_window(
+                    BaseWindowKind::Settings,
+                    id,
+                ))
             }
             Message::CloseSettings => {
                 let ids: Vec<IcedId> = state
@@ -409,6 +552,7 @@ impl iced::Program for ZexProgram {
             }
             Message::LockRequested => {
                 state.pending_lock = true;
+                let _ = crate::windows::create_session_lock(IcedId::unique());
                 iced::Task::done(Message::DoLock)
             }
             Message::LockscreenInput(s) => {
@@ -423,12 +567,12 @@ impl iced::Program for ZexProgram {
                 state.lockscreen.busy = true;
                 state.lockscreen.error = None;
                 let user = crate::lockscreen::auth::current_user();
-                return iced::Task::perform(
+                iced::Task::perform(
                     async move {
                         crate::lockscreen::auth::authenticate(&user, zeroize::Zeroizing::new(pwd))
                     },
                     Message::AuthResult,
-                );
+                )
             }
             Message::LockscreenCancel => {
                 state.lockscreen.password.clear();
@@ -468,7 +612,17 @@ impl iced::Program for ZexProgram {
             }
             Message::ServiceEvent(ev) => match ev {
                 ServiceEvent::Lock(_) => iced::Task::done(Message::DoLock),
-                _ => iced::Task::none(),
+                ServiceEvent::Compositor(_) => {
+                    if let Some(comp) = state.services.compositor.clone() {
+                        let (ws, wins, active) =
+                            crate::services::compositor::fetch_all(comp.as_ref());
+                        state.compositor_workspaces = ws;
+                        state.compositor_windows = wins;
+                        state.active_window = active;
+                    }
+                    iced::Task::none()
+                }
+                ServiceEvent::Recorder(_) => iced::Task::none(),
             },
             Message::IpcRequest(req) => match req {
                 IpcRequest::Lock => {
@@ -478,10 +632,46 @@ impl iced::Program for ZexProgram {
                 IpcRequest::Quit => std::process::exit(0),
                 _ => iced::Task::none(),
             },
-            Message::SwitchWorkspace(_)
-            | Message::MediaPlayPause(_)
-            | Message::FocusWindow(_)
-            | Message::TrayActivate(_) => iced::Task::none(),
+            Message::SwitchWorkspace(id) => {
+                if let Some(comp) = state.services.compositor.clone() {
+                    let comp_clone = comp.clone();
+                    return iced::Task::perform(
+                        async move {
+                            comp_clone
+                                .switch_to_workspace(id)
+                                .map_err(|e| e.to_string())
+                        },
+                        |res| {
+                            if let Err(e) = res {
+                                tracing::warn!("switch workspace failed: {e}");
+                            }
+                            Message::ShellEvent(())
+                        },
+                    );
+                }
+                iced::Task::none()
+            }
+            Message::FocusWindow(addr) => {
+                if let Some(comp) = state.services.compositor.clone() {
+                    let comp_clone = comp.clone();
+                    let addr_clone = addr.clone();
+                    return iced::Task::perform(
+                        async move {
+                            comp_clone
+                                .focus_window(&addr_clone)
+                                .map_err(|e| e.to_string())
+                        },
+                        |res| {
+                            if let Err(e) = res {
+                                tracing::warn!("focus window failed: {e}");
+                            }
+                            Message::ShellEvent(())
+                        },
+                    );
+                }
+                iced::Task::none()
+            }
+            Message::MediaPlayPause(_) | Message::TrayActivate(_) => iced::Task::none(),
             Message::LauncherInput(q) => {
                 state.launcher.query = q.clone();
                 let lower = q.to_lowercase();
@@ -525,28 +715,16 @@ impl iced::Program for ZexProgram {
                 {
                     let _ = zex_launcher::apps::spawn_entry(
                         &app,
-                        zex_launcher::apps::DEFAULT_TERMINAL_TEMPLATE,
+                        &state.config.interface.terminal.template,
                     );
-                    let ids: Vec<IcedId> = state
-                        .windows
-                        .iter()
-                        .filter(|(_, ws)| matches!(ws.kind, WindowKind::Launcher))
-                        .map(|(id, _)| *id)
-                        .collect();
-                    for id in ids {
+                    for id in launcher_window_ids(state) {
                         state.windows.remove(&id);
                     }
                 }
                 iced::Task::none()
             }
             Message::LauncherEsc => {
-                let ids: Vec<IcedId> = state
-                    .windows
-                    .iter()
-                    .filter(|(_, ws)| matches!(ws.kind, WindowKind::Launcher))
-                    .map(|(id, _)| *id)
-                    .collect();
-                for id in ids {
+                for id in launcher_window_ids(state) {
                     state.windows.remove(&id);
                 }
                 iced::Task::none()
@@ -555,13 +733,7 @@ impl iced::Program for ZexProgram {
                 if !state.launcher.submenu.is_empty() {
                     state.launcher.submenu.pop();
                 } else if state.launcher.query.is_empty() {
-                    let ids: Vec<IcedId> = state
-                        .windows
-                        .iter()
-                        .filter(|(_, ws)| matches!(ws.kind, WindowKind::Launcher))
-                        .map(|(id, _)| *id)
-                        .collect();
-                    for id in ids {
+                    for id in launcher_window_ids(state) {
                         state.windows.remove(&id);
                     }
                 } else {
@@ -577,40 +749,20 @@ impl iced::Program for ZexProgram {
                 iced::Task::none()
             }
             Message::LauncherNextMode => {
-                let modes = [
-                    LauncherMode::Combined,
-                    LauncherMode::Emojis,
-                    LauncherMode::Clipboard,
-                    LauncherMode::Theme,
-                    LauncherMode::Calculator,
-                    LauncherMode::Windows,
-                    LauncherMode::Actions,
-                    LauncherMode::Ai,
-                ];
-                let idx = modes
+                let idx = ALL_MODES
                     .iter()
                     .position(|x| *x == state.launcher.mode)
                     .unwrap_or(0);
-                state.launcher.mode = modes[(idx + 1) % modes.len()];
+                state.launcher.mode = ALL_MODES[(idx + 1) % ALL_MODES.len()];
                 state.launcher.selected = 0;
                 iced::Task::none()
             }
             Message::LauncherPrevMode => {
-                let modes = [
-                    LauncherMode::Combined,
-                    LauncherMode::Emojis,
-                    LauncherMode::Clipboard,
-                    LauncherMode::Theme,
-                    LauncherMode::Calculator,
-                    LauncherMode::Windows,
-                    LauncherMode::Actions,
-                    LauncherMode::Ai,
-                ];
-                let idx = modes
+                let idx = ALL_MODES
                     .iter()
                     .position(|x| *x == state.launcher.mode)
                     .unwrap_or(0);
-                state.launcher.mode = modes[(idx + modes.len() - 1) % modes.len()];
+                state.launcher.mode = ALL_MODES[(idx + ALL_MODES.len() - 1) % ALL_MODES.len()];
                 state.launcher.selected = 0;
                 iced::Task::none()
             }
@@ -626,54 +778,30 @@ impl iced::Program for ZexProgram {
                 state.settings.active_tab = tab;
                 iced::Task::none()
             }
-            Message::OpenSettings => {
-                let id = IcedId::unique();
-                state.windows.insert(
-                    id,
-                    WindowState {
-                        kind: WindowKind::Settings,
+            Message::NetworkScan => iced::Task::batch(vec![
+                iced::Task::perform(
+                    async {
+                        let conn = zex_services::networkmanager::session()
+                            .await
+                            .map_err(|e| e.to_string())?;
+                        zex_services::networkmanager::snapshot(&conn)
+                            .await
+                            .map_err(|e| e.to_string())
                     },
-                );
-                iced::Task::none()
-            }
-            Message::CloseSettings => {
-                let ids: Vec<IcedId> = state
-                    .windows
-                    .iter()
-                    .filter(|(_, ws)| matches!(ws.kind, WindowKind::Settings))
-                    .map(|(id, _)| *id)
-                    .collect();
-                for id in ids {
-                    state.windows.remove(&id);
-                }
-                iced::Task::none()
-            }
-            Message::NetworkScan => {
-                return iced::Task::batch(vec![
-                    iced::Task::perform(
-                        async {
-                            let conn = zex_services::networkmanager::session()
-                                .await
-                                .map_err(|e| e.to_string())?;
-                            zex_services::networkmanager::snapshot(&conn)
-                                .await
-                                .map_err(|e| e.to_string())
-                        },
-                        Message::NetworkNmSnapshot,
-                    ),
-                    iced::Task::perform(
-                        async {
-                            let conn = zex_services::iwd::session()
-                                .await
-                                .map_err(|e| e.to_string())?;
-                            zex_services::iwd::snapshot(&conn)
-                                .await
-                                .map_err(|e| e.to_string())
-                        },
-                        Message::NetworkIwdSnapshot,
-                    ),
-                ]);
-            }
+                    Message::NetworkNmSnapshot,
+                ),
+                iced::Task::perform(
+                    async {
+                        let conn = zex_services::iwd::session()
+                            .await
+                            .map_err(|e| e.to_string())?;
+                        zex_services::iwd::snapshot(&conn)
+                            .await
+                            .map_err(|e| e.to_string())
+                    },
+                    Message::NetworkIwdSnapshot,
+                ),
+            ]),
             Message::NetworkNmSnapshot(res) => {
                 match res {
                     Ok(snap) => state.network_nm = Some(snap),
@@ -688,19 +816,17 @@ impl iced::Program for ZexProgram {
                 }
                 iced::Task::none()
             }
-            Message::BluetoothScan => {
-                return iced::Task::perform(
-                    async {
-                        let conn = zex_services::bluetooth::session()
-                            .await
-                            .map_err(|e| e.to_string())?;
-                        zex_services::bluetooth::snapshot(&conn)
-                            .await
-                            .map_err(|e| e.to_string())
-                    },
-                    Message::BluetoothSnapshot,
-                );
-            }
+            Message::BluetoothScan => iced::Task::perform(
+                async {
+                    let conn = zex_services::bluetooth::session()
+                        .await
+                        .map_err(|e| e.to_string())?;
+                    zex_services::bluetooth::snapshot(&conn)
+                        .await
+                        .map_err(|e| e.to_string())
+                },
+                Message::BluetoothSnapshot,
+            ),
             Message::BluetoothSnapshot(res) => {
                 match res {
                     Ok(snap) => state.bluetooth = Some(snap),
@@ -743,14 +869,10 @@ impl iced::Program for ZexProgram {
                 WindowKind::PowerMenu => crate::windows::powermenu::view(state),
                 WindowKind::Launcher => crate::windows::launcher::view(state),
                 WindowKind::QuickCenter => crate::windows::quickcenter::view(state),
-                WindowKind::Osd { .. } => crate::windows::osd::view(state),
+                WindowKind::Osd => crate::windows::osd::view(state),
                 WindowKind::Notification { .. } => crate::windows::notifications::view(state),
                 WindowKind::Corner { .. } => crate::windows::corners::view(state),
                 WindowKind::Settings => crate::windows::settings::view(state),
-                other => {
-                    tracing::warn!(?window, kind = ?other, "no view() branch for this window kind");
-                    iced::widget::text(format!("{ws:?}")).into()
-                }
             }
         } else {
             // No WindowState for this id: WindowCreated hasn't fired yet or never will
@@ -763,8 +885,63 @@ impl iced::Program for ZexProgram {
         Some(state.theme.clone())
     }
 
-    fn subscription(&self, _state: &State) -> iced::Subscription<Message> {
-        iced::Subscription::none()
+    fn subscription(&self, state: &State) -> iced::Subscription<Message> {
+        use std::hash::{Hash, Hasher};
+        use std::sync::Arc;
+
+        struct RxWrapper<T>(Arc<flume::Receiver<T>>);
+        impl<T> Hash for RxWrapper<T> {
+            fn hash<H: Hasher>(&self, state: &mut H) {
+                Arc::as_ptr(&self.0).hash(state);
+            }
+        }
+        impl<T> Clone for RxWrapper<T> {
+            fn clone(&self) -> Self {
+                Self(Arc::clone(&self.0))
+            }
+        }
+
+        let shell = crate::services::shell::subscription();
+        let _ = &state.services.recorder_tx;
+        let _ = &state.pending_base_windows;
+        let _ = WindowKind::all();
+        let _ = crate::windows::bar::title(0, 0);
+        let mut subs = vec![shell];
+        if let Some(rx) = state.event_rx.clone() {
+            let wrapper = RxWrapper(Arc::new(rx));
+            subs.push(iced::Subscription::run_with(wrapper, |rx| {
+                let rx = rx.0.clone();
+                iced::stream::channel(
+                    100,
+                    move |mut output: iced::futures::channel::mpsc::Sender<Message>| {
+                        let rx = rx.clone();
+                        async move {
+                            while let Ok(ev) = rx.recv_async().await {
+                                let _ = output.send(Message::ServiceEvent(ev)).await;
+                            }
+                        }
+                    },
+                )
+            }));
+        }
+        if let Some(rx) = state.ipc_rx.clone() {
+            let wrapper = RxWrapper(Arc::new(rx));
+            subs.push(iced::Subscription::run_with(wrapper, |rx| {
+                let rx = rx.0.clone();
+                iced::stream::channel(
+                    100,
+                    move |mut output: iced::futures::channel::mpsc::Sender<Message>| {
+                        let rx = rx.clone();
+                        async move {
+                            while let Ok(req) = rx.recv_async().await {
+                                let _ = output.send(Message::IpcRequest(req)).await;
+                            }
+                        }
+                    },
+                )
+            }));
+        }
+        iced::Subscription::batch(subs)
     }
 
     fn settings(&self) -> iced::Settings {

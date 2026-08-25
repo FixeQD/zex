@@ -1,21 +1,9 @@
-use std::path::PathBuf;
 use zex_launcher::Item;
-use zex_launcher::apps::AppInfo;
 use zex_launcher::engine::{Matcher, Section, organize};
+use zex_launcher::testkit::fake_item_app;
 
 fn app(id: &str, name: &str) -> Item {
-    Item::App(AppInfo {
-        id: id.into(),
-        title: name.into(),
-        command: id.into(),
-        icon_name: None,
-        icon_file: None,
-        summary: None,
-        tags: vec![],
-        wants_terminal: false,
-        actions: vec![],
-        source: PathBuf::from("/tmp/apps").join(format!("{id}.desktop")),
-    })
+    fake_item_app(id, name)
 }
 
 fn titles(section: &Section) -> Vec<String> {

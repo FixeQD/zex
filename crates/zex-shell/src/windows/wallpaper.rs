@@ -1,12 +1,13 @@
-use iced::widget::{container, image};
 use crate::app::{Message, State};
+use iced::widget::{container, image};
 
 pub fn view<'a>(state: &'a State) -> iced::Element<'a, Message, iced::Theme, iced_wgpu::Renderer> {
     let path = state.config.appearance.wallcolors.wallpaper_path.clone();
     if path.is_empty() {
+        let bg: iced::Color = state.palette.background.into();
         return container(iced::widget::Space::new())
-            .style(|t: &iced::Theme| container::Style {
-                background: Some(t.palette().background.into()),
+            .style(move |_: &iced::Theme| container::Style {
+                background: Some(bg.into()),
                 ..Default::default()
             })
             .into();

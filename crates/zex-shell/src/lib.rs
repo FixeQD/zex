@@ -6,10 +6,8 @@
 
 pub mod app;
 pub mod bar;
+pub mod font;
 pub mod lockscreen;
-pub mod services_bridge;
+pub mod services;
 pub mod widgets;
 pub mod windows;
-
-#[cfg(test)]
-pub mod tests;

@@ -1,15 +1,13 @@
-use iced::widget::{Row, Column, button, text};
-use iced::Element;
+use iced::widget::{Column, Row, button, text};
 use zex_services::mpris::MprisPlayer;
 
 use crate::app::Message;
 
-fn truncate(s: &str) -> String {
-    const MAX: usize = 52;
-    if s.chars().count() <= MAX {
+fn truncate(s: &str, max: usize) -> String {
+    if s.chars().count() <= max {
         s.to_string()
     } else {
-        let mut t: String = s.chars().take(MAX - 1).collect();
+        let mut t: String = s.chars().take(max - 1).collect();
         t.push('…');
         t
     }
@@ -20,6 +18,7 @@ pub fn view<'a>(
     vertical: bool,
     _centered: bool,
     dense: bool,
+    trunc: usize,
 ) -> iced::Element<'a, Message, iced::Theme, iced_wgpu::Renderer> {
     if players.is_empty() {
         return Row::new().into();
@@ -29,15 +28,15 @@ pub fn view<'a>(
         let show_labels = !vertical && i == players.len() - 1;
         let mut col = Column::new();
         if show_labels {
-            col = col.push(text(truncate(&p.info.title)).size(12));
+            col = col.push(text(truncate(&p.info.title, trunc)).size(12));
             if !dense {
                 let artist = p.info.artist.join(", ");
                 if !artist.is_empty() {
-                    col = col.push(text(truncate(&artist)).size(8));
+                    col = col.push(text(truncate(&artist, trunc)).size(8));
                 }
             }
         }
-        let mut item = Row::new()
+        let item = Row::new()
             .spacing(4)
             .push(text("♫").size(if dense { 12 } else { 16 }))
             .push(col);

@@ -25,10 +25,11 @@ pub(crate) fn run_stream(
         if let Some(why) = chunk.error {
             return Err(Fault::Denied(why));
         }
-        if let Some(content) = chunk.message.and_then(|message| message.content) {
-            if !content.is_empty() && tx.send(Event::Token(content)).is_err() {
-                break;
-            }
+        if let Some(content) = chunk.message.and_then(|message| message.content)
+            && !content.is_empty()
+            && tx.send(Event::Token(content)).is_err()
+        {
+            break;
         }
         if chunk.done {
             break;
@@ -45,7 +46,7 @@ pub(crate) fn send(
     agent()
         .post(&chat_url(profile))
         .send_json(request_body(profile, turns, streaming))
-        .map_err(|e| upstream(e))
+        .map_err(upstream)
 }
 
 fn chat_url(profile: &Profile) -> String {

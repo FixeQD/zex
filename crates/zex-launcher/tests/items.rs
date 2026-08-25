@@ -1,20 +1,12 @@
 use std::path::PathBuf;
-use zex_launcher::apps::AppInfo;
 use zex_launcher::items::{Identify, Item, Launchable, Menu};
+use zex_launcher::testkit::fake_app;
 
-fn app(title: &str) -> AppInfo {
-    AppInfo {
-        id: title.to_lowercase(),
-        title: title.into(),
-        command: "true".into(),
-        icon_name: None,
-        icon_file: None,
-        summary: None,
-        tags: vec![],
-        wants_terminal: false,
-        actions: vec![],
-        source: PathBuf::from("/tmp/app.desktop"),
-    }
+fn app(title: &str) -> zex_launcher::apps::AppInfo {
+    let mut a = fake_app(&title.to_lowercase(), title);
+    a.command = "true".into();
+    a.source = PathBuf::from("/tmp/app.desktop");
+    a
 }
 
 #[test]

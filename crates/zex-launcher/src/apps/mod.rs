@@ -64,10 +64,10 @@ fn rebuild(path: &Path, mtimes: &HashMap<PathBuf, SystemTime>) -> Vec<AppInfo> {
 }
 
 fn fill_icon(mut app: AppInfo) -> AppInfo {
-    if app.icon_file.is_none() {
-        if let Some(name) = &app.icon_name {
-            app.icon_file = find_icon_file(name);
-        }
+    if app.icon_file.is_none()
+        && let Some(name) = &app.icon_name
+    {
+        app.icon_file = find_icon_file(name);
     }
     app
 }

@@ -1,6 +1,6 @@
 //! Material 3 Navigation Rail widget
 
-use iced::{Element, widget::{Column, Container, Text, button, Button, Space, row, Row}};
+use iced::widget::{Button, Column, Container, Row, Space, Text, button};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RailItem {
@@ -45,11 +45,10 @@ fn rail_item_icon(item: RailItem) -> &'static str {
     }
 }
 
-/// Create a Material 3 Navigation Rail
 pub fn material_navigation_rail<'a, Message>(
     config: RailConfig,
     on_select: impl Fn(RailItem) -> Message + 'a,
-) -> Element<'a, Message>
+) -> iced::Element<'a, Message, iced::Theme, iced_wgpu::Renderer>
 where
     Message: Clone + 'a,
 {
@@ -64,19 +63,20 @@ where
 
     for item in items {
         let is_selected = config.selected == item;
-        
-        let content: Element<'_, Message> = if config.extended && config.show_labels {
-            Row::new()
-                .spacing(12)
-                .push(Text::new(rail_item_icon(item)).size(24))
-                .push(Space::new())
-                .push(Text::new(rail_item_label(item)).size(14))
-                .into()
-        } else {
-            Text::new(rail_item_icon(item)).size(24).into()
-        };
-        
-        let mut btn = Button::new(content)
+
+        let content: iced::Element<'_, Message, iced::Theme, iced_wgpu::Renderer> =
+            if config.extended && config.show_labels {
+                Row::new()
+                    .spacing(12)
+                    .push(Text::new(rail_item_icon(item)).size(24))
+                    .push(Space::new())
+                    .push(Text::new(rail_item_label(item)).size(14))
+                    .into()
+            } else {
+                Text::new(rail_item_icon(item)).size(24).into()
+            };
+
+        let mut btn: Button<'_, Message, iced::Theme, iced_wgpu::Renderer> = Button::new(content)
             .on_press(on_select(item))
             .padding(12)
             .width(if config.extended { 200 } else { 48 });

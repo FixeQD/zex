@@ -33,11 +33,13 @@ fn dynamic_sections(intent: &Intent) -> Vec<Section> {
     }
 }
 
+type GroupFilter = fn(&Item) -> bool;
+
 pub fn organize(catalog: Vec<Item>, query: &str, matcher: &Matcher) -> Vec<Section> {
     let intent = detect(query);
     let mut sections = dynamic_sections(&intent);
 
-    let static_groups: [(&str, fn(&Item) -> bool); 6] = [
+    let static_groups: [(&str, GroupFilter); 6] = [
         ("Applications", |item| matches!(item, Item::App(_))),
         ("Actions", |item| matches!(item, Item::Action { .. })),
         ("Files", |item| matches!(item, Item::File(_))),

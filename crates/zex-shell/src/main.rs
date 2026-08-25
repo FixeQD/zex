@@ -1,5 +1,4 @@
 use anyhow::Result;
-use iced::Program;
 use iced_exwlshell::settings::StartMode;
 use zex_core::{Settings, SettingsStore};
 
@@ -7,7 +6,7 @@ mod app;
 mod bar;
 mod font;
 mod lockscreen;
-mod services_bridge;
+mod services;
 mod widgets;
 mod windows;
 
@@ -18,7 +17,7 @@ fn update(state: &mut app::State, message: app::Message) -> iced::Task<app::Mess
 fn view(
     state: &app::State,
     window: iced_core::window::Id,
-) -> iced_core::Element<app::Message, iced::Theme, iced_wgpu::Renderer> {
+) -> iced_core::Element<'_, app::Message, iced::Theme, iced_wgpu::Renderer> {
     <app::ZexProgram as iced::Program>::view(&app::ZexProgram, state, window)
 }
 
@@ -83,9 +82,8 @@ fn main() -> Result<()> {
         let theme = theme.clone();
         move || {
             tracing::debug!("boot: spawning services");
-            let (_tx2, rx2) = flume::unbounded();
-            let (handles, _) = services_bridge::spawn_all_services(settings.clone());
-            let st = app::State::new(settings.clone(), theme.clone(), handles, rx2);
+            let (handles, event_rx, ipc_rx) = services::spawn_all_services(settings.clone());
+            let st = app::State::new(settings.clone(), theme.clone(), handles, ipc_rx, event_rx);
             let open_windows = initial_windows(&settings);
             tracing::debug!("boot: initial state ready, initial window tasks dispatched");
             (st, open_windows)

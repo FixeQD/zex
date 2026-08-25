@@ -1,23 +1,22 @@
 use iced::widget::{Row, button, text};
-use iced::Element;
 use zex_services::tray::TrayItem;
 
 use crate::app::Message;
+use crate::font;
 
 pub fn wifi_icon(enabled: bool, connected: bool, strength: Option<u8>) -> Option<&'static str> {
     if !enabled {
         return None;
     }
     if !connected {
-        return Some("signal_wifi_off");
+        return Some("wifi_off");
     }
     Some(match strength {
-        None => "signal_wifi_off",
-        Some(75..) => "signal_wifi_4_bar",
-        Some(50..) => "network_wifi_3_bar",
-        Some(25..) => "network_wifi_2_bar",
-        Some(1..) => "network_wifi_1_bar",
-        Some(_) => "signal_wifi_0_bar",
+        None => "wifi_off",
+        Some(75..) => "wifi",
+        Some(40..) => "wifi_2_bar",
+        Some(1..) => "wifi_1_bar",
+        Some(_) => "wifi_off",
     })
 }
 
@@ -40,8 +39,10 @@ pub fn view<'a>(
 ) -> iced::Element<'a, Message, iced::Theme, iced_wgpu::Renderer> {
     let mut row = Row::new().spacing(8);
     for it in items {
-        row = row.push(button(text(&it.service).size(10)).on_press(Message::TrayActivate(it.service.clone())));
+        row = row.push(
+            button(text(&it.service).size(10)).on_press(Message::TrayActivate(it.service.clone())),
+        );
     }
-    row = row.push(text(audio_icon(volume, muted)).size(12));
+    row = row.push(font::icon(audio_icon(volume, muted)).size(12));
     row.into()
 }

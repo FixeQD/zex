@@ -79,10 +79,10 @@ impl History {
         {
             return false;
         }
-        if let Some(conn) = self.db.as_mut() {
-            if let Err(e) = insert_row(conn, &entry) {
-                warn!("clipboard row not persisted: {e}");
-            }
+        if let Some(conn) = self.db.as_mut()
+            && let Err(e) = insert_row(conn, &entry)
+        {
+            warn!("clipboard row not persisted: {e}");
         }
         self.held.push_front(entry);
         while self.held.len() > self.limit {
@@ -106,7 +106,7 @@ impl History {
                     .map(|score| (entry.clone(), score))
             })
             .collect();
-        scored.sort_by(|a, b| b.1.cmp(&a.1));
+        scored.sort_by_key(|b| std::cmp::Reverse(b.1));
         scored.into_iter().map(|(entry, _)| entry).collect()
     }
 

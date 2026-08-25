@@ -23,6 +23,15 @@ impl SecretAgent {
             .expect("NetworkManager secret registry poisoned")
             .remove(ssid);
     }
+
+    fn extract_ssid(connection: &HashMap<String, HashMap<String, OwnedValue>>) -> String {
+        connection
+            .get("802-11-wireless")
+            .and_then(|settings| settings.get("ssid"))
+            .and_then(|value| <Vec<u8>>::try_from(value.clone()).ok())
+            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+            .unwrap_or_default()
+    }
 }
 
 #[zbus::interface(name = "org.freedesktop.NetworkManager.SecretAgent")]
@@ -34,12 +43,7 @@ impl SecretAgent {
         _flags: u32,
         _hints: Vec<String>,
     ) -> zbus::fdo::Result<HashMap<String, HashMap<String, OwnedValue>>> {
-        let ssid = connection
-            .get("802-11-wireless")
-            .and_then(|settings| settings.get("ssid"))
-            .and_then(|value| <Vec<u8>>::try_from(value.clone()).ok())
-            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
-            .unwrap_or_default();
+        let ssid = Self::extract_ssid(&connection);
         let Some(secret) = self
             .secrets
             .lock()
@@ -67,12 +71,7 @@ impl SecretAgent {
         connection: HashMap<String, HashMap<String, OwnedValue>>,
         _connection_path: OwnedObjectPath,
     ) -> zbus::fdo::Result<()> {
-        let ssid = connection
-            .get("802-11-wireless")
-            .and_then(|settings| settings.get("ssid"))
-            .and_then(|value| <Vec<u8>>::try_from(value.clone()).ok())
-            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
-            .unwrap_or_default();
+        let ssid = Self::extract_ssid(&connection);
         let password = connection
             .get("802-11-wireless-security")
             .and_then(|settings| settings.get("psk"))
@@ -88,12 +87,7 @@ impl SecretAgent {
         connection: HashMap<String, HashMap<String, OwnedValue>>,
         _connection_path: OwnedObjectPath,
     ) -> zbus::fdo::Result<()> {
-        let ssid = connection
-            .get("802-11-wireless")
-            .and_then(|settings| settings.get("ssid"))
-            .and_then(|value| <Vec<u8>>::try_from(value.clone()).ok())
-            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
-            .unwrap_or_default();
+        let ssid = Self::extract_ssid(&connection);
         self.forget(&ssid);
         Ok(())
     }

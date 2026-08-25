@@ -1,7 +1,35 @@
 use crate::app::{Message, State};
+use crate::widgets::navigation_rail::{RailConfig, RailItem, material_navigation_rail};
+use crate::windows::card;
 use iced::widget::{button, column, container, row, scrollable, text};
 
 pub fn view<'a>(state: &'a State) -> iced::Element<'a, Message, iced::Theme, iced_wgpu::Renderer> {
+    let palette = &state.palette;
+    let rail_selected = match state.settings.active_tab {
+        crate::app::Tab::Quick => RailItem::Home,
+        crate::app::Tab::Appearance => RailItem::Settings,
+        crate::app::Tab::Interface => RailItem::Settings,
+        crate::app::Tab::Services => RailItem::Notifications,
+        crate::app::Tab::Network => RailItem::Notifications,
+        crate::app::Tab::Bluetooth => RailItem::Notifications,
+        crate::app::Tab::About => RailItem::Apps,
+    };
+    let rail = material_navigation_rail(
+        RailConfig {
+            selected: rail_selected,
+            extended: false,
+            show_labels: false,
+        },
+        |item| {
+            let tab = match item {
+                RailItem::Home => crate::app::Tab::Quick,
+                RailItem::Settings => crate::app::Tab::Appearance,
+                RailItem::Notifications => crate::app::Tab::Services,
+                RailItem::Apps => crate::app::Tab::About,
+            };
+            Message::SettingsTab(tab)
+        },
+    );
     let tabs = [
         ("Quick", crate::app::Tab::Quick),
         ("Appearance", crate::app::Tab::Appearance),
@@ -13,13 +41,13 @@ pub fn view<'a>(state: &'a State) -> iced::Element<'a, Message, iced::Theme, ice
     ];
     let mut tabs_row = row![].spacing(4);
     for (label, tab) in tabs {
-        let mut b = button(text(label).size(12))
-            .on_press(Message::SettingsTab(tab))
-            .padding(8);
-        if state.settings.active_tab == tab {
-            b = b.style(button::primary);
-        }
-        tabs_row = tabs_row.push(b);
+        let selected = state.settings.active_tab == tab;
+        tabs_row = tabs_row.push(
+            button(text(label).size(12))
+                .on_press(Message::SettingsTab(tab))
+                .padding(8)
+                .style(card::item(palette, 15.0, selected)),
+        );
     }
     let content: iced::Element<'a, Message, iced::Theme, iced_wgpu::Renderer> =
         match state.settings.active_tab {
@@ -144,19 +172,14 @@ pub fn view<'a>(state: &'a State) -> iced::Element<'a, Message, iced::Theme, ice
     let col = column![tabs_row, scrollable(content).height(400)]
         .spacing(12)
         .padding(12)
-        .width(700);
-    container(col)
+        .width(630);
+    let content_row = row![rail, col].spacing(8).align_y(iced::Alignment::Start);
+    container(content_row)
         .center_x(iced::Fill)
         .center_y(iced::Fill)
+        .padding(8)
         .width(700)
         .height(550)
-        .style(|_: &iced::Theme| container::Style {
-            background: Some(iced::Color::from_rgba(0.1, 0.1, 0.1, 0.95).into()),
-            border: iced::Border {
-                radius: 16.0.into(),
-                ..Default::default()
-            },
-            ..Default::default()
-        })
+        .style(card::window(palette, 20.0))
         .into()
 }

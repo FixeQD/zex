@@ -9,6 +9,65 @@ pub mod quickcenter;
 pub mod settings;
 pub mod wallpaper;
 
+/// Shared surface_container card style + item pill for popup windows
+pub mod card {
+    use iced::widget::{button, container};
+    use iced::{Border, Color};
+    use zex_core::theme::palette::Palette;
+
+    pub fn window(
+        palette: &Palette,
+        radius: f32,
+    ) -> impl Fn(&iced::Theme) -> container::Style + '_ {
+        move |_| container::Style {
+            background: Some(Color::from(palette.surface_container).into()),
+            border: Border {
+                color: {
+                    let c: Color = palette.outline_variant.into();
+                    Color { a: 0.5, ..c }
+                },
+                width: 1.0,
+                radius: radius.into(),
+            },
+            text_color: Some(palette.on_surface.into()),
+            ..Default::default()
+        }
+    }
+
+    /// transparent -> hover surface_container_high -> selected primary_container
+    pub fn item(
+        palette: &Palette,
+        radius: f32,
+        selected: bool,
+    ) -> impl Fn(&iced::Theme, button::Status) -> button::Style + '_ {
+        move |_, status| {
+            let (background, text_color) = if selected {
+                (
+                    palette.primary_container.into(),
+                    palette.on_primary_container.into(),
+                )
+            } else {
+                match status {
+                    button::Status::Hovered | button::Status::Pressed => (
+                        Color::from(palette.surface_container_high),
+                        palette.on_surface.into(),
+                    ),
+                    _ => (Color::TRANSPARENT, Color::from(palette.on_background)),
+                }
+            };
+            button::Style {
+                background: Some(background.into()),
+                text_color,
+                border: Border {
+                    radius: radius.into(),
+                    ..Default::default()
+                },
+                ..Default::default()
+            }
+        }
+    }
+}
+
 use iced::window::Id as IcedId;
 use iced_exwlshell::reexport::{
     Anchor, KeyboardInteractivity, Layer, NewLayerShellSettings, OutputOption,
@@ -104,7 +163,7 @@ pub fn layer_settings_for(kind: &WindowKind, cfg: &Settings) -> NewLayerShellSet
             anchor: Anchor::all(),
             layer: Layer::Overlay,
             exclusive_zone: None,
-            size: Some((600, 500)),
+            size: Some((cfg.interface.launcher.width, cfg.interface.launcher.height)),
             margin: None,
             keyboard_interactivity: KeyboardInteractivity::Exclusive,
             output_option: OutputOption::Active,
@@ -122,7 +181,7 @@ pub fn layer_settings_for(kind: &WindowKind, cfg: &Settings) -> NewLayerShellSet
             events_transparent: false,
             namespace: Some("zex-quickcenter".into()),
         },
-        WindowKind::Osd { .. } => {
+        WindowKind::Osd => {
             let anchor = anchor_from_vec(&cfg.services.osd.anchor);
             NewLayerShellSettings {
                 anchor,

@@ -20,12 +20,13 @@ pub struct Profile {
 
 impl Default for Profile {
     fn default() -> Self {
+        let ai = zex_core::settings::Ai::default();
         Self {
-            endpoint: "http://localhost:11434".to_string(),
-            model: "Qwythos-9B-v2:latest".to_string(),
-            temperature: 0.7,
-            max_tokens: 2048,
-            system_prompt: "You are a concise, helpful assistant.".to_string(),
+            endpoint: ai.endpoint,
+            model: ai.model,
+            temperature: ai.temperature,
+            max_tokens: ai.max_tokens,
+            system_prompt: ai.system_prompt,
         }
     }
 }

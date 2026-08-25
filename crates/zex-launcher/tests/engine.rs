@@ -1,30 +1,14 @@
-use std::path::PathBuf;
 use tempfile::TempDir;
-use zex_launcher::apps::AppInfo;
 use zex_launcher::engine::{Matcher, best_match, rank};
 use zex_launcher::load_apps;
-
-fn app(id: &str, name: &str) -> AppInfo {
-    AppInfo {
-        id: id.into(),
-        title: name.into(),
-        command: id.into(),
-        icon_name: None,
-        icon_file: None,
-        summary: None,
-        tags: vec![],
-        wants_terminal: false,
-        actions: vec![],
-        source: PathBuf::from("/tmp/apps").join(format!("{id}.desktop")),
-    }
-}
+use zex_launcher::testkit::fake_item_app;
 
 #[test]
 fn empty_query_returns_everything() {
     let matcher = Matcher::new();
     let items = vec![
-        zex_launcher::Item::App(app("firefox", "Firefox")),
-        zex_launcher::Item::App(app("mako", "mako")),
+        fake_item_app("firefox", "Firefox"),
+        fake_item_app("mako", "mako"),
     ];
     let scored = rank(items.iter(), "", &matcher);
     assert_eq!(scored.len(), 2);
@@ -33,7 +17,7 @@ fn empty_query_returns_everything() {
 #[test]
 fn non_matching_query_returns_nothing() {
     let matcher = Matcher::new();
-    let items = vec![zex_launcher::Item::App(app("firefox", "Firefox"))];
+    let items = vec![fake_item_app("firefox", "Firefox")];
     let scored = rank(items.iter(), "zzzzz", &matcher);
     assert!(scored.is_empty());
 }
@@ -42,8 +26,8 @@ fn non_matching_query_returns_nothing() {
 fn exact_match_ranks_first() {
     let matcher = Matcher::new();
     let items = vec![
-        zex_launcher::Item::App(app("ghostty", "Ghostty")),
-        zex_launcher::Item::App(app("gimp", "GIMP Image Editor")),
+        fake_item_app("ghostty", "Ghostty"),
+        fake_item_app("gimp", "GIMP Image Editor"),
     ];
     let scored = rank(items.iter(), "gimp", &matcher);
     assert_eq!(scored.len(), 1);
@@ -53,7 +37,7 @@ fn exact_match_ranks_first() {
 
 #[test]
 fn best_match_is_case_insensitive() {
-    let items = vec![zex_launcher::Item::App(app("firefox", "Firefox"))];
+    let items = vec![fake_item_app("firefox", "Firefox")];
     assert!(best_match(&items, "firefox").is_some());
     assert!(best_match(&items, "FIREFOX").is_some());
     assert!(best_match(&items, "fire").is_none());

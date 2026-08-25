@@ -3,9 +3,13 @@
 use std::collections::HashMap;
 
 use serde_json::json;
-use zex_core::theme::{Palette, Rgba, COLORS_SCSS, LIGHT_THEME_OVERRIDES_SCSS, PREVIEW_COLORS_SCSS};
-use zex_core::theme::{compile, ensure_generator_config, palette_env, preview_scss, render, theme_scss};
 use zex_core::theme::matugen;
+use zex_core::theme::{
+    COLORS_SCSS, LIGHT_THEME_OVERRIDES_SCSS, PREVIEW_COLORS_SCSS, Palette, Rgba,
+};
+use zex_core::theme::{
+    compile, ensure_generator_config, palette_env, preview_scss, render, theme_scss,
+};
 
 #[test]
 fn hex_parsing() {

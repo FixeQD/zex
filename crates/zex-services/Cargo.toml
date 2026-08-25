@@ -20,3 +20,4 @@ thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 zbus = { version = "5.19", features = ["tokio"] }
+zex-core = { path = "../zex-core" }

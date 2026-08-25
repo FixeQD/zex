@@ -36,8 +36,8 @@ pub fn parse_app_file(path: &Path) -> Option<AppInfo> {
             .into_iter()
             .filter(|id| !id.is_empty())
             .filter_map(|id| {
-                let name = fd_entry.action_name(&id, locales)?.to_string();
-                let command = fd_entry.action_exec(&id)?.trim().to_string();
+                let name = fd_entry.action_name(id, locales)?.to_string();
+                let command = fd_entry.action_exec(id)?.trim().to_string();
                 if command.is_empty() {
                     return None;
                 }

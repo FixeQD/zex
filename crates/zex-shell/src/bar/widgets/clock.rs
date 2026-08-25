@@ -1,10 +1,11 @@
 use iced::widget::text;
-use iced::Element;
 use zex_core::Settings;
 
 use crate::app::Message;
 
-pub fn view<'a>(settings: &Settings) -> iced::Element<'a, Message, iced::Theme, iced_wgpu::Renderer> {
+pub fn view<'a>(
+    settings: &Settings,
+) -> iced::Element<'a, Message, iced::Theme, iced_wgpu::Renderer> {
     let now = chrono::Local::now();
     let fmt = if settings.interface.modules.options.military_time {
         "%H:%M"

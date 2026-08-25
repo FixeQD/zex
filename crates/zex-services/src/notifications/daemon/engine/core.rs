@@ -45,6 +45,7 @@ impl Core {
     }
 
     /// Returns the notification id (0 = rejected)
+    #[allow(clippy::too_many_arguments)]
     pub async fn add(
         &self,
         app_name: String,
@@ -134,10 +135,10 @@ impl Core {
                     }
                 }
             }
-            if let Some(evicted) = state.history.push(notification.clone()) {
-                if evicted.popup {
-                    events.push(NotificationEvent::Dismissed(evicted.id));
-                }
+            if let Some(evicted) = state.history.push(notification.clone())
+                && evicted.popup
+            {
+                events.push(NotificationEvent::Dismissed(evicted.id));
             }
             if notification.popup {
                 events.push(NotificationEvent::Popup(notification.clone()));

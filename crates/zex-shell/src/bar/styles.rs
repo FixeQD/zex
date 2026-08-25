@@ -72,59 +72,38 @@ pub trait BarLike {
     fn module_backgrounds(&self) -> bool;
 }
 
-impl BarLike for Bar {
-    fn side(&self) -> &str {
-        &self.side
-    }
-    fn vertical(&self) -> bool {
-        self.vertical
-    }
-    fn density(&self) -> i8 {
-        self.density
-    }
-    fn floating(&self) -> bool {
-        self.floating
-    }
-    fn separation(&self) -> bool {
-        self.separation
-    }
-    fn centered(&self) -> bool {
-        self.centered
-    }
-    fn bar_background(&self) -> bool {
-        self.bar_background
-    }
-    fn module_backgrounds(&self) -> bool {
-        self.module_backgrounds
-    }
+macro_rules! impl_bar_like {
+    ($ty:ty) => {
+        impl BarLike for $ty {
+            fn side(&self) -> &str {
+                &self.side
+            }
+            fn vertical(&self) -> bool {
+                self.vertical
+            }
+            fn density(&self) -> i8 {
+                self.density
+            }
+            fn floating(&self) -> bool {
+                self.floating
+            }
+            fn separation(&self) -> bool {
+                self.separation
+            }
+            fn centered(&self) -> bool {
+                self.centered
+            }
+            fn bar_background(&self) -> bool {
+                self.bar_background
+            }
+            fn module_backgrounds(&self) -> bool {
+                self.module_backgrounds
+            }
+        }
+    };
 }
-
-impl BarLike for Bar2 {
-    fn side(&self) -> &str {
-        &self.side
-    }
-    fn vertical(&self) -> bool {
-        self.vertical
-    }
-    fn density(&self) -> i8 {
-        self.density
-    }
-    fn floating(&self) -> bool {
-        self.floating
-    }
-    fn separation(&self) -> bool {
-        self.separation
-    }
-    fn centered(&self) -> bool {
-        self.centered
-    }
-    fn bar_background(&self) -> bool {
-        self.bar_background
-    }
-    fn module_backgrounds(&self) -> bool {
-        self.module_backgrounds
-    }
-}
+impl_bar_like!(Bar);
+impl_bar_like!(Bar2);
 
 /// Schema density (`0` normal, negative compact, positive expanded)
 pub const fn compact_rank(density: i8) -> u8 {

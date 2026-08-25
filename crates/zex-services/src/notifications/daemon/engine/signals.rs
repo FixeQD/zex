@@ -1,5 +1,4 @@
 use zbus::Connection;
-use zbus::object_server::SignalEmitter;
 
 use super::super::OBJECT_PATH;
 use super::super::server::{NotificationsServer, NotificationsServerSignals};

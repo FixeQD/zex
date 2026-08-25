@@ -1,6 +1,6 @@
 //! Material 3 Slider widget
 
-use iced::{Element, widget::{slider, Slider}};
+use iced::widget::Slider;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SliderConfig {
@@ -29,12 +29,11 @@ pub fn material_slider<'a, Message>(
     value: i32,
     on_change: impl Fn(i32) -> Message + 'a,
     on_release: Option<Message>,
-) -> Element<'a, Message>
+) -> iced::Element<'a, Message, iced::Theme, iced_wgpu::Renderer>
 where
     Message: Clone + 'a,
 {
-    let mut slider = Slider::new(config.min..=config.max, value, on_change)
-        .step(config.step);
+    let mut slider = Slider::new(config.min..=config.max, value, on_change).step(config.step);
 
     if config.continuous {
         // continuous is not available in iced 0.14 slider

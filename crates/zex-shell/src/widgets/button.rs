@@ -1,9 +1,6 @@
 //! Material 3 Button widget
 
-use iced::{
-    Element,
-    widget::{Button, Text, button},
-};
+use iced::widget::{Button, Text, button};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ButtonType {
@@ -52,12 +49,11 @@ impl Default for ButtonConfig {
     }
 }
 
-/// Create a Material 3 button
 pub fn material_button<'a, Message>(
     config: ButtonConfig,
     label: &'a str,
     on_press: Option<Message>,
-) -> Element<'a, Message>
+) -> iced::Element<'a, Message, iced::Theme, iced_wgpu::Renderer>
 where
     Message: Clone + 'a,
 {
@@ -73,7 +69,7 @@ where
     };
 
     // Apply size
-    let (padding_x, padding_y, text_size) = match config.size {
+    let (padding_x, padding_y, _text_size) = match config.size {
         ButtonSize::Xs => (12, 4, 12),
         ButtonSize::Sm => (16, 8, 13),
         ButtonSize::Md => (24, 10, 14),

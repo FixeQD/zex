@@ -8,6 +8,12 @@ pub struct Matcher {
     inner: SkimMatcherV2,
 }
 
+impl Default for Matcher {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Matcher {
     pub fn new() -> Self {
         Self {
@@ -50,7 +56,7 @@ pub fn rank<'a>(
             })
         })
         .collect();
-    scored.sort_by(|a, b| b.score.cmp(&a.score));
+    scored.sort_by_key(|b| std::cmp::Reverse(b.score));
     scored
 }
 

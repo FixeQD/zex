@@ -81,6 +81,7 @@ pub struct Interface {
     pub bar2: Bar2,
     pub notifications: Notifications,
     pub launcher: Launcher,
+    pub terminal: Terminal,
     pub misc: Misc,
 }
 
@@ -170,12 +171,11 @@ pub struct ModuleOptions {
     pub show_date: bool,
     pub day_month_swapped: bool,
     pub military_time: bool,
-    /// OSD label shown by the recorder: `recording` or `paused`
     pub recording_indicator: String,
-    /// `numbers` or `dots`.
     pub workspaces_style: String,
     pub fixed_workspaces_enabled: bool,
     pub fixed_workspaces_amount: u8,
+    pub truncation_length: usize,
 }
 
 impl Default for ModuleOptions {
@@ -188,6 +188,7 @@ impl Default for ModuleOptions {
             workspaces_style: "numbers".to_string(),
             fixed_workspaces_enabled: true,
             fixed_workspaces_amount: 5,
+            truncation_length: 52,
         }
     }
 }
@@ -285,10 +286,14 @@ impl Default for Notifications {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Launcher {
-    /// `grid` or `list`
     pub layout: String,
     pub ai: Ai,
     pub clipboard: Clipboard,
+    pub width: u32,
+    pub height: u32,
+    pub grid_columns: u8,
+    pub emoji_limit: usize,
+    pub max_results: usize,
 }
 
 impl Default for Launcher {
@@ -297,6 +302,25 @@ impl Default for Launcher {
             layout: "grid".to_string(),
             ai: Ai::default(),
             clipboard: Clipboard::default(),
+            width: 600,
+            height: 500,
+            grid_columns: 8,
+            emoji_limit: 48,
+            max_results: 50,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Terminal {
+    pub template: String,
+}
+
+impl Default for Terminal {
+    fn default() -> Self {
+        Self {
+            template: "ghostty %command%".to_string(),
         }
     }
 }

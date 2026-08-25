@@ -30,7 +30,7 @@ pub struct BluetoothSnapshot {
 }
 
 pub fn sort_devices(devices: &mut [BluetoothDevice]) {
-    devices.sort_by(|a, b| a.alias.to_lowercase().cmp(&b.alias.to_lowercase()));
+    devices.sort_by_key(|a| a.alias.to_lowercase());
 }
 
 fn value<T: TryFrom<OwnedValue>>(properties: &HashMap<String, OwnedValue>, key: &str) -> Option<T> {
@@ -73,7 +73,7 @@ pub async fn snapshot(conn: &Connection) -> Result<BluetoothSnapshot> {
         }
     }
     let powered = adapters.iter().any(|(_, powered)| *powered);
-    devices.sort_by(|a, b| a.alias.to_lowercase().cmp(&b.alias.to_lowercase()));
+    devices.sort_by_key(|a| a.alias.to_lowercase());
     Ok(BluetoothSnapshot {
         available: !adapters.is_empty(),
         powered,

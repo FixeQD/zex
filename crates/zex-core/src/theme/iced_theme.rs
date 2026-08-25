@@ -19,13 +19,7 @@ pub fn palette_to_iced_theme(palette: &Palette, dark: bool) -> Theme {
     Theme::custom(if dark { "ZexDark" } else { "ZexLight" }, iced_palette)
 }
 
-fn palette_to_iced_palette(palette: &Palette, dark: bool) -> IcedPalette {
-    let base = if dark {
-        IcedPalette::DARK
-    } else {
-        IcedPalette::LIGHT
-    };
-
+fn palette_to_iced_palette(palette: &Palette, _dark: bool) -> IcedPalette {
     IcedPalette {
         background: palette.background.into(),
         text: palette.on_background.into(),
@@ -33,8 +27,6 @@ fn palette_to_iced_palette(palette: &Palette, dark: bool) -> IcedPalette {
         success: palette.tertiary.into(),
         warning: palette.secondary.into(),
         danger: palette.error.into(),
-        // Other fields use defaults from base
-        ..base
     }
 }
 

@@ -1,18 +1,40 @@
-use iced::widget::{button, column, container, row, text};
+use iced::widget::{column, container, row};
 
 use crate::app::{Message, State};
+use crate::widgets::button::{ButtonConfig, ButtonShape, ButtonSize, ButtonType, material_button};
+use crate::windows::card;
 
 pub fn view<'a>(state: &'a State) -> iced::Element<'a, Message, iced::Theme, iced_wgpu::Renderer> {
-    let lock = button(text("Lock").size(14)).on_press(Message::LockRequested).padding(16);
-    let logout = button(text("Logout").size(14)).on_press(Message::IpcRequest(crate::app::IpcRequest::Quit)).padding(16);
-    let shutdown = button(text("Power Off").size(14)).padding(16);
-    let reboot = button(text("Reboot").size(14)).padding(16);
-    let sleep = button(text("Sleep").size(14)).padding(16);
-    let restart = button(text("Restart Zex").size(14)).padding(16);
+    let palette = &state.palette;
+    let item = |label: &'static str, msg: Option<Message>| {
+        material_button(
+            ButtonConfig {
+                button_type: ButtonType::Elevated,
+                size: ButtonSize::Xl,
+                shape: ButtonShape::Rounded,
+                ..Default::default()
+            },
+            label,
+            msg,
+        )
+    };
 
-    let r1 = row![lock, reboot, logout].spacing(12);
-    let r2 = row![sleep, shutdown, restart].spacing(12);
-    let g = column![r1, r2].spacing(12);
+    let lock = item("Lock", Some(Message::LockRequested));
+    let logout = item(
+        "Logout",
+        Some(Message::IpcRequest(crate::app::IpcRequest::Quit)),
+    );
+    let shutdown = item("Power Off", None);
+    let reboot = item("Reboot", None);
+    let sleep = item("Sleep", None);
+    let restart = item("Restart Zex", None);
 
-    container(g).padding(16).center_x(iced::Fill).center_y(iced::Fill).into()
+    let r1 = row![lock, reboot, logout].spacing(6);
+    let r2 = row![sleep, shutdown, restart].spacing(6);
+    let g = column![r1, r2].spacing(6);
+
+    container(container(g).padding(4).style(card::window(palette, 25.0)))
+        .center_x(iced::Fill)
+        .center_y(iced::Fill)
+        .into()
 }

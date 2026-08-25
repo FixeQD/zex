@@ -35,7 +35,7 @@ pub fn current_theme() -> String {
     let config_dir = dirs::config_dir();
     let kde_theme = config_dir.and_then(|dir| read_theme_from(&dir.join("kdeglobals")));
     kde_theme
-        .or_else(|| freedesktop_icons::default_theme_gtk())
+        .or_else(freedesktop_icons::default_theme_gtk)
         .unwrap_or_else(|| "hicolor".to_string())
 }
 

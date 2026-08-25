@@ -74,50 +74,37 @@ pub trait PerModule<T> {
     fn value(&self, module: Module) -> T;
 }
 
-impl PerModule<u8> for Locations {
-    fn value(&self, module: Module) -> u8 {
-        match module {
-            Module::Launcher => self.launcher,
-            Module::WindowInfo => self.window_info,
-            Module::Media => self.media,
-            Module::Workspaces => self.workspaces,
-            Module::Tasks => self.tasks,
-            Module::RecordingIndicator => self.recording_indicator,
-            Module::SystemInfoTray => self.systeminfotray,
-            Module::Clock => self.clock,
+macro_rules! impl_per_module {
+    ($ty:ty, $field:ty, $($variant:ident => $prop:ident),* $(,)?) => {
+        impl PerModule<$field> for $ty {
+            fn value(&self, module: Module) -> $field {
+                match module {
+                    $(Module::$variant => self.$prop),*
+                }
+            }
         }
-    }
+    };
 }
 
-impl PerModule<bool> for Visibility {
-    fn value(&self, module: Module) -> bool {
-        match module {
-            Module::Launcher => self.launcher,
-            Module::WindowInfo => self.window_info,
-            Module::Media => self.media,
-            Module::Workspaces => self.workspaces,
-            Module::Tasks => self.tasks,
-            Module::RecordingIndicator => self.recording_indicator,
-            Module::SystemInfoTray => self.systeminfotray,
-            Module::Clock => self.clock,
-        }
-    }
+macro_rules! impl_all_per_module {
+    ($($ty:ty => $field:ty),* $(,)?) => {
+        $(impl_per_module!($ty, $field,
+            Launcher => launcher,
+            WindowInfo => window_info,
+            Media => media,
+            Workspaces => workspaces,
+            Tasks => tasks,
+            RecordingIndicator => recording_indicator,
+            SystemInfoTray => systeminfotray,
+            Clock => clock
+        );)*
+    };
 }
-
-impl PerModule<u8> for BarId {
-    fn value(&self, module: Module) -> u8 {
-        match module {
-            Module::Launcher => self.launcher,
-            Module::WindowInfo => self.window_info,
-            Module::Media => self.media,
-            Module::Workspaces => self.workspaces,
-            Module::Tasks => self.tasks,
-            Module::RecordingIndicator => self.recording_indicator,
-            Module::SystemInfoTray => self.systeminfotray,
-            Module::Clock => self.clock,
-        }
-    }
-}
+impl_all_per_module!(
+    Locations => u8,
+    Visibility => bool,
+    BarId => u8,
+);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Placement {

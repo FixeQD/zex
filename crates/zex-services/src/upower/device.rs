@@ -52,20 +52,7 @@ impl Battery {
     }
 
     pub fn icon_name(&self) -> &'static str {
-        if self.charging() {
-            return "bolt";
-        }
-        match self.percent_u8() {
-            100 => "battery_android_full",
-            96..=99 => "battery_android_6",
-            81..=95 => "battery_android_5",
-            61..=80 => "battery_android_4",
-            41..=60 => "battery_android_3",
-            26..=40 => "battery_android_2",
-            11..=25 => "battery_android_1",
-            0..=10 => "battery_android_0",
-            _ => "battery_android_question",
-        }
+        zex_core::battery::icon_name(self.charging(), self.percent_u8())
     }
 }
 

@@ -110,18 +110,19 @@ pub fn authenticate(user: &str, password: Zeroizing<String>) -> bool {
 }
 
 pub fn current_user() -> String {
-    if let Ok(u) = std::env::var("USER") {
-        if !u.is_empty() {
-            return u;
-        }
+    if let Ok(u) = std::env::var("USER")
+        && !u.is_empty()
+    {
+        return u;
     }
     unsafe {
         let uid = libc::getuid();
         let pw = libc::getpwuid(uid);
-        if !pw.is_null() && !(*pw).pw_name.is_null() {
-            if let Ok(s) = std::ffi::CStr::from_ptr((*pw).pw_name).to_str() {
-                return s.to_string();
-            }
+        if !pw.is_null()
+            && !(*pw).pw_name.is_null()
+            && let Ok(s) = std::ffi::CStr::from_ptr((*pw).pw_name).to_str()
+        {
+            return s.to_string();
         }
     }
     "unknown".into()

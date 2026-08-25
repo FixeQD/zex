@@ -24,10 +24,10 @@ pub fn default_store_path() -> PathBuf {
 pub fn dir_mtimes() -> HashMap<PathBuf, SystemTime> {
     let mut mtimes = HashMap::new();
     for dir in xdg_app_dirs() {
-        if let Ok(metadata) = fs::metadata(&dir) {
-            if let Ok(mtime) = metadata.modified() {
-                mtimes.insert(dir, mtime);
-            }
+        if let Ok(metadata) = fs::metadata(&dir)
+            && let Ok(mtime) = metadata.modified()
+        {
+            mtimes.insert(dir, mtime);
         }
     }
     mtimes

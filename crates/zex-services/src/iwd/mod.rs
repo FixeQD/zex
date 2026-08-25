@@ -61,21 +61,17 @@ pub async fn session() -> Result<Connection> {
 
 async fn station(conn: &Connection) -> Result<(OwnedObjectPath, String, OwnedObjectPath)> {
     for (path, interfaces) in managed_objects(conn).await? {
-        if let Some(device) = interfaces.get(DEVICE) {
-            if property::<String>(device, "Name").as_deref() == Some("wlan0")
-                || property::<String>(device, "Name").is_some()
-            {
-                if interfaces.contains_key(STATION) {
-                    let name = property::<String>(device, "Name").unwrap_or_else(|| "wlan0".into());
-                    let adapter = path
-                        .as_str()
-                        .rsplit_once('/')
-                        .map(|(p, _)| OwnedObjectPath::try_from(p).ok())
-                        .flatten()
-                        .ok_or_else(|| anyhow!("invalid iwd adapter path"))?;
-                    return Ok((path, name, adapter));
-                }
-            }
+        if let Some(device) = interfaces.get(DEVICE)
+            && property::<String>(device, "Name").is_some()
+            && interfaces.contains_key(STATION)
+        {
+            let name = property::<String>(device, "Name").unwrap_or_else(|| "wlan0".into());
+            let adapter = path
+                .as_str()
+                .rsplit_once('/')
+                .and_then(|(p, _)| OwnedObjectPath::try_from(p).ok())
+                .ok_or_else(|| anyhow!("invalid iwd adapter path"))?;
+            return Ok((path, name, adapter));
         }
     }
     Err(anyhow!("iwd station device not found"))

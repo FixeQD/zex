@@ -6,7 +6,7 @@ use std::sync::Arc;
 use tokio::process::Command as TokioCommand;
 use tokio::sync::Mutex;
 use tokio::time::{Duration, Instant};
-use tracing::{debug, error, info, warn};
+use tracing::{error, info, warn};
 
 pub const RECORDINGS_DIR: &str = "Videos";
 
@@ -23,17 +23,19 @@ pub enum IndicatorMode {
     Recording,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum RecorderState {
+    #[default]
     Idle,
-    Recording { started: Instant, mode: RecordingMode },
-    Paused { started: Instant, mode: RecordingMode, paused_at: Instant },
-}
-
-impl Default for RecorderState {
-    fn default() -> Self {
-        Self::Idle
-    }
+    Recording {
+        started: Instant,
+        mode: RecordingMode,
+    },
+    Paused {
+        started: Instant,
+        mode: RecordingMode,
+        paused_at: Instant,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -83,7 +85,7 @@ impl Recorder {
         })
     }
 
-    pub async fn run(mut self, mut rx: flume::Receiver<RecorderCmd>) {
+    pub async fn run(mut self, rx: flume::Receiver<RecorderCmd>) {
         let mut timer_interval = tokio::time::interval(Duration::from_secs(1));
         timer_interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
 
@@ -99,7 +101,7 @@ impl Recorder {
                         Ok(RecorderCmd::Pause) => self.pause().await,
                         Ok(RecorderCmd::TogglePause) => self.toggle_pause().await,
                         Ok(RecorderCmd::GetState(tx)) => {
-                            let state = self.state.lock().await.clone();
+                            let state = *self.state.lock().await;
                             let _ = tx.send(state);
                         }
                         Ok(RecorderCmd::SetIndicatorMode(mode)) => {
@@ -109,7 +111,7 @@ impl Recorder {
                     }
                 }
                 _ = timer_interval.tick() => {
-                    let state = self.state.lock().await.clone();
+                    let state = *self.state.lock().await;
                     if let RecorderState::Recording { started, .. } = state {
                         let elapsed = started.elapsed().as_secs();
                         let _ = self.event_tx.send(RecorderEvent::TimerTick { elapsed_secs: elapsed });
@@ -138,9 +140,12 @@ impl Recorder {
 
         let mut cmd = TokioCommand::new("gpu-screen-recorder");
         cmd.args([
-            "-a", "default",
-            "-o", output_path.to_str().unwrap(),
-            "-f", "mp4",
+            "-a",
+            "default",
+            "-o",
+            output_path.to_str().unwrap(),
+            "-f",
+            "mp4",
         ]);
         cmd.args(&args);
         cmd.stdin(Stdio::null());
@@ -154,7 +159,10 @@ impl Recorder {
         match cmd.spawn() {
             Ok(child) => {
                 *self.child.lock().await = Some(child);
-                *state = RecorderState::Recording { started: tokio::time::Instant::now(), mode };
+                *state = RecorderState::Recording {
+                    started: tokio::time::Instant::now(),
+                    mode,
+                };
                 let _ = self.event_tx.send(RecorderEvent::Started { mode });
                 info!("recording started: {} ({:?})", output_path.display(), mode);
             }
@@ -167,7 +175,7 @@ impl Recorder {
 
     async fn stop(&self) {
         let mut state = self.state.lock().await;
-        let RecorderState::Recording { started, mode } = *state else {
+        let RecorderState::Recording { started, mode: _ } = *state else {
             warn!("recorder not recording");
             return;
         };
@@ -178,10 +186,15 @@ impl Recorder {
         }
 
         let elapsed = started.elapsed().as_secs();
-        let path = self.recording_dir.join(format!("recording_{}.mp4", chrono::Local::now().format("%Y-%m-%d_%H-%M-%S")));
+        let path = self.recording_dir.join(format!(
+            "recording_{}.mp4",
+            chrono::Local::now().format("%Y-%m-%d_%H-%M-%S")
+        ));
 
         *state = RecorderState::Idle;
-        let _ = self.event_tx.send(RecorderEvent::Stopped { path: path.clone() });
+        let _ = self
+            .event_tx
+            .send(RecorderEvent::Stopped { path: path.clone() });
         info!("recording stopped after {}s: {}", elapsed, path.display());
     }
 
@@ -190,7 +203,11 @@ impl Recorder {
         let RecorderState::Recording { started, mode } = *state else {
             return;
         };
-        *state = RecorderState::Paused { started, mode, paused_at: Instant::now() };
+        *state = RecorderState::Paused {
+            started,
+            mode,
+            paused_at: Instant::now(),
+        };
         let _ = self.event_tx.send(RecorderEvent::Paused);
     }
 
@@ -198,13 +215,24 @@ impl Recorder {
         let mut state = self.state.lock().await;
         match *state {
             RecorderState::Recording { started, mode } => {
-*state = RecorderState::Paused { started, mode, paused_at: tokio::time::Instant::now() };
+                *state = RecorderState::Paused {
+                    started,
+                    mode,
+                    paused_at: tokio::time::Instant::now(),
+                };
                 let _ = self.event_tx.send(RecorderEvent::Paused);
             }
-            RecorderState::Paused { started, mode, paused_at } => {
+            RecorderState::Paused {
+                started,
+                mode,
+                paused_at,
+            } => {
                 let paused_duration = paused_at.elapsed();
                 let new_started = started + paused_duration;
-                *state = RecorderState::Recording { started: new_started, mode };
+                *state = RecorderState::Recording {
+                    started: new_started,
+                    mode,
+                };
                 let _ = self.event_tx.send(RecorderEvent::Resumed);
             }
             _ => {}
@@ -212,7 +240,9 @@ impl Recorder {
     }
 }
 
-pub fn spawn_recorder(event_tx: Sender<RecorderEvent>) -> (Sender<RecorderCmd>, tokio::task::JoinHandle<()>) {
+pub fn spawn_recorder(
+    event_tx: Sender<RecorderEvent>,
+) -> (Sender<RecorderCmd>, tokio::task::JoinHandle<()>) {
     let (cmd_tx, cmd_rx) = flume::unbounded();
     let recorder = Recorder::new(event_tx).expect("recorder init");
     let handle = tokio::spawn(async move {

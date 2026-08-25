@@ -93,16 +93,28 @@ async fn notify(proxy: &NotificationsClientProxy<'_>, summary: &str, body: &str)
         .unwrap()
 }
 
-#[tokio::test]
-async fn notify_reports_id_and_events() {
-    let Some(bus) = TestBus::spawn().await else {
-        eprintln!("skipping: dbus-daemon not available");
-        return;
-    };
-    let service = Notifications::connect(bus.conn.clone(), NotificationsConfig::default())
+async fn setup_notifications(
+    config: NotificationsConfig,
+) -> Option<(
+    TestBus,
+    zex_services::notifications::Notifications,
+    NotificationsClientProxy<'static>,
+)> {
+    let bus = TestBus::spawn().await?;
+    let service = Notifications::connect(bus.conn.clone(), config)
         .await
         .unwrap();
     let proxy = NotificationsClientProxy::new(&bus.conn).await.unwrap();
+    Some((bus, service, proxy))
+}
+
+#[tokio::test]
+async fn notify_reports_id_and_events() {
+    let Some((bus, service, proxy)) = setup_notifications(NotificationsConfig::default()).await
+    else {
+        eprintln!("skipping: dbus-daemon not available");
+        return;
+    };
 
     let id = notify(&proxy, "Summary", "Body").await;
     assert!(id >= 1);
@@ -132,14 +144,11 @@ async fn notify_reports_id_and_events() {
 
 #[tokio::test]
 async fn server_information_and_capabilities() {
-    let Some(bus) = TestBus::spawn().await else {
+    let Some((bus, _service, proxy)) = setup_notifications(NotificationsConfig::default()).await
+    else {
         eprintln!("skipping: dbus-daemon not available");
         return;
     };
-    let _service = Notifications::connect(bus.conn.clone(), NotificationsConfig::default())
-        .await
-        .unwrap();
-    let proxy = NotificationsClientProxy::new(&bus.conn).await.unwrap();
 
     let capabilities = proxy.get_capabilities().await.unwrap();
     for expected in ["actions", "body", "icon-static", "persistence"] {
@@ -157,14 +166,11 @@ async fn server_information_and_capabilities() {
 
 #[tokio::test]
 async fn close_notification_emits_signal_and_events() {
-    let Some(bus) = TestBus::spawn().await else {
+    let Some((bus, service, proxy)) = setup_notifications(NotificationsConfig::default()).await
+    else {
         eprintln!("skipping: dbus-daemon not available");
         return;
     };
-    let service = Notifications::connect(bus.conn.clone(), NotificationsConfig::default())
-        .await
-        .unwrap();
-    let proxy = NotificationsClientProxy::new(&bus.conn).await.unwrap();
 
     let id = notify(&proxy, "Summary", "Body").await;
     let _ = next_event(&service).await; // Popup
@@ -191,14 +197,11 @@ async fn close_notification_emits_signal_and_events() {
 
 #[tokio::test]
 async fn replace_keeps_id_and_closes_old() {
-    let Some(bus) = TestBus::spawn().await else {
+    let Some((bus, service, proxy)) = setup_notifications(NotificationsConfig::default()).await
+    else {
         eprintln!("skipping: dbus-daemon not available");
         return;
     };
-    let service = Notifications::connect(bus.conn.clone(), NotificationsConfig::default())
-        .await
-        .unwrap();
-    let proxy = NotificationsClientProxy::new(&bus.conn).await.unwrap();
 
     let id = notify(&proxy, "First", "Body").await;
     let _ = next_event(&service).await; // Popup
@@ -251,14 +254,11 @@ async fn replace_keeps_id_and_closes_old() {
 
 #[tokio::test]
 async fn dnd_suppresses_popups_but_keeps_history() {
-    let Some(bus) = TestBus::spawn().await else {
+    let Some((bus, service, proxy)) = setup_notifications(NotificationsConfig::default()).await
+    else {
         eprintln!("skipping: dbus-daemon not available");
         return;
     };
-    let service = Notifications::connect(bus.conn.clone(), NotificationsConfig::default())
-        .await
-        .unwrap();
-    let proxy = NotificationsClientProxy::new(&bus.conn).await.unwrap();
 
     service.set_dnd(true);
     match next_event(&service).await {
@@ -292,18 +292,14 @@ async fn dnd_suppresses_popups_but_keeps_history() {
 
 #[tokio::test]
 async fn popup_limit_dismisses_oldest() {
-    let Some(bus) = TestBus::spawn().await else {
-        eprintln!("skipping: dbus-daemon not available");
-        return;
-    };
     let config = NotificationsConfig {
         max_popups: 1,
         ..Default::default()
     };
-    let service = Notifications::connect(bus.conn.clone(), config)
-        .await
-        .unwrap();
-    let proxy = NotificationsClientProxy::new(&bus.conn).await.unwrap();
+    let Some((bus, service, proxy)) = setup_notifications(config).await else {
+        eprintln!("skipping: dbus-daemon not available");
+        return;
+    };
 
     let first = notify(&proxy, "First", "Body").await;
     let _ = next_event(&service).await; // Popup(first)
@@ -329,18 +325,14 @@ async fn popup_limit_dismisses_oldest() {
 
 #[tokio::test]
 async fn popup_dismissed_after_timeout() {
-    let Some(bus) = TestBus::spawn().await else {
-        eprintln!("skipping: dbus-daemon not available");
-        return;
-    };
     let config = NotificationsConfig {
         timeout_ms: 300,
         ..Default::default()
     };
-    let service = Notifications::connect(bus.conn.clone(), config)
-        .await
-        .unwrap();
-    let proxy = NotificationsClientProxy::new(&bus.conn).await.unwrap();
+    let Some((bus, service, proxy)) = setup_notifications(config).await else {
+        eprintln!("skipping: dbus-daemon not available");
+        return;
+    };
 
     let id = notify(&proxy, "Summary", "Body").await;
 
@@ -376,18 +368,14 @@ async fn popup_dismissed_after_timeout() {
 
 #[tokio::test]
 async fn history_is_bounded_ring_buffer() {
-    let Some(bus) = TestBus::spawn().await else {
-        eprintln!("skipping: dbus-daemon not available");
-        return;
-    };
     let config = NotificationsConfig {
         history_size: 2,
         ..Default::default()
     };
-    let service = Notifications::connect(bus.conn.clone(), config)
-        .await
-        .unwrap();
-    let proxy = NotificationsClientProxy::new(&bus.conn).await.unwrap();
+    let Some((bus, service, proxy)) = setup_notifications(config).await else {
+        eprintln!("skipping: dbus-daemon not available");
+        return;
+    };
 
     let first = notify(&proxy, "One", "Body").await;
     let _ = next_event(&service).await; // Popup(first)
@@ -423,14 +411,11 @@ async fn history_is_bounded_ring_buffer() {
 
 #[tokio::test]
 async fn empty_notifications_are_rejected() {
-    let Some(bus) = TestBus::spawn().await else {
+    let Some((bus, service, proxy)) = setup_notifications(NotificationsConfig::default()).await
+    else {
         eprintln!("skipping: dbus-daemon not available");
         return;
     };
-    let service = Notifications::connect(bus.conn.clone(), NotificationsConfig::default())
-        .await
-        .unwrap();
-    let proxy = NotificationsClientProxy::new(&bus.conn).await.unwrap();
 
     let id = proxy
         .notify("app", 0, "", "", "", vec![], HashMap::new(), -1)
@@ -448,14 +433,11 @@ async fn empty_notifications_are_rejected() {
 
 #[tokio::test]
 async fn actions_are_parsed_and_invokable() {
-    let Some(bus) = TestBus::spawn().await else {
+    let Some((bus, service, proxy)) = setup_notifications(NotificationsConfig::default()).await
+    else {
         eprintln!("skipping: dbus-daemon not available");
         return;
     };
-    let service = Notifications::connect(bus.conn.clone(), NotificationsConfig::default())
-        .await
-        .unwrap();
-    let proxy = NotificationsClientProxy::new(&bus.conn).await.unwrap();
 
     let actions = vec!["open".into(), "Open".into(), "reply".into(), "Reply".into()];
     let id = proxy
@@ -518,14 +500,11 @@ async fn actions_are_parsed_and_invokable() {
 
 #[tokio::test]
 async fn hints_set_urgency_icon_and_timeout() {
-    let Some(bus) = TestBus::spawn().await else {
+    let Some((bus, service, proxy)) = setup_notifications(NotificationsConfig::default()).await
+    else {
         eprintln!("skipping: dbus-daemon not available");
         return;
     };
-    let service = Notifications::connect(bus.conn.clone(), NotificationsConfig::default())
-        .await
-        .unwrap();
-    let proxy = NotificationsClientProxy::new(&bus.conn).await.unwrap();
 
     let mut hints = HashMap::new();
     hints.insert("urgency".into(), OwnedValue::try_from(2u8).unwrap());
@@ -624,14 +603,11 @@ fn fan_delivers_every_event_to_every_subscriber() {
 
 #[tokio::test]
 async fn client_facade_closes_and_snapshots() {
-    let Some(bus) = TestBus::spawn().await else {
+    let Some((bus, service, proxy)) = setup_notifications(NotificationsConfig::default()).await
+    else {
         eprintln!("skipping: dbus-daemon not available");
         return;
     };
-    let service = Notifications::connect(bus.conn.clone(), NotificationsConfig::default())
-        .await
-        .unwrap();
-    let proxy = NotificationsClientProxy::new(&bus.conn).await.unwrap();
     let client = service.client();
 
     let id = notify(&proxy, "Summary", "Body").await;

@@ -1,5 +1,4 @@
 use iced::widget::{Row, button, text};
-use iced::Element;
 use zex_launcher::apps::AppInfo;
 use zex_services::compositor::WindowInfo;
 
